@@ -48,9 +48,15 @@ The Prometheus server scrapes targets by making an HTTP request to each exporter
 
 ## Storage
 
-Metrics are written to a local time-series database at `./data`.
+Prometheus writes metrics to its local time-series database, kept in a named Docker volume, `prometheus-data`. It keeps them for 90 days (`--storage.tsdb.retention.time=90d`; the default is 15 days). See [ADR-0003](ADR-0003-Prometheus-data-in-a-named-volume).
 
-- Challenge: Long-term storage is needed by writing to a remote filesystem. This is the biggest hurdle to deployment as a cluster.
+- The Compose file sets the project name to `project-99`, so the stack finds the same volume whatever directory the repo is cloned into.
+
+- `docker compose down -v` deletes the volume and every Probe result in it. Stop the stack with `docker compose down`.
+
+- The volume lives on the host's local disk. Prometheus's local storage is "not clustered or replicated", so losing that disk loses the data. Back it up with [snapshots](https://prometheus.io/docs/prometheus/latest/storage/).
+
+- Challenge: long-term storage. This is the biggest hurdle to deployment as a cluster. A remote filesystem is not an option: Prometheus doesn't support NFS or other non-POSIX filesystems ([storage](https://prometheus.io/docs/prometheus/latest/storage/)). Long-term storage means an always-on machine with a local disk (see [ADR-0001](ADR-0001-Prometheus-blackbox-and-grafana)). A better option could be using Kubernetes persistent volumes.
 
 ## Querying
 
