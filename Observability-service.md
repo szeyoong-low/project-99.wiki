@@ -10,7 +10,7 @@
 
 - Blackbox Exporter for pinging public IP addresses
 
-    - Challenge: it does not have support for SSH. Might need to build our own exporter if GitLab's built-in Prometheus metrics cannot be accessed.
+    - Challenge: it does not have support for SSH. Might need to build our own exporter if GitLab's built-in Prometheus metrics cannot be accessed. It might be possible to use its TCP probe to check reachability over SSH.
     
     - Challenge: Imperial's GitLab instance and LabTS do not have publicly accessible health check endpoints. Requesting for the home page redirects (302) to a sign in page (200). For now, I will just request the sign in pages.
 
@@ -36,13 +36,19 @@
 
     - Planned downtime counts as downtime for now.
 
-- Average latency.
+    - Uptime = Probes that passed / Probes that ran, per Service per day
 
-- Incidents per week.
+- Median and P99 latency (total request time, including DNS and TLS).
+
+    - Failed probles are left out as they already count as downtime.
+
+- Minutes of downtime per day (not accurate until 24/7 monitoring starts).
+
+- Outages per week.
 
 ## Scraping
 
-The Prometheus server scrapes targets over HTTP by making a request to each exporter over HTTP (at the `/metrics` endpoint by default), who in turn request the target and translate responses into Prometheus format. A module can parameterise the translation. The server then runs the rule engine to decide whether to record or raise alerts.
+The Prometheus server scrapes targets over HTTP by making a request to each exporter over HTTP (at the `/probe?target=...&module=...` endpoint by default), who in turn request the target (in the case of Blackbox) and translate responses into Prometheus format. A module can parameterise the translation. The server then runs the rule engine to decide whether to record or raise alerts.
 
 ## Storage
 
@@ -72,7 +78,7 @@ For the demo, I will start with a locally hosted container cluster orchestrated 
 
 - Alerting service
 
-- Public access to the dashboard, private access to the querying interface.
+- Dashboard becomes public, PromQL interface requires authentication. (All on localhost for now.)
 
 - Annotate events with CSG notices and tickets.
 
@@ -80,11 +86,11 @@ For the demo, I will start with a locally hosted container cluster orchestrated 
 
 - Cover more important access points
 
-    - SSH connection (GitLab) -> (out of scope for now)
+    - SSH connection (GitLab)
 
-    - Git operations - ingress (`git push`) and egress (`git pull`/`git fetch`) -> (out of scope for now)
+    - Git operations - ingress (`git push`) and egress (`git pull`/`git fetch`)
 
-    - Backend APIs (Scientia, LabTS) -> (out of scope for now)
+    - Backend APIs (Scientia, LabTS)
 
 - [GitLab's built-in Prometheus metrics](https://docs.gitlab.com/administration/monitoring/prometheus/) (out of scope for now)
 
