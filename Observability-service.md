@@ -56,7 +56,11 @@ Prometheus writes metrics to its local time-series database, kept in a named Doc
 
 - The volume lives on the host's local disk. Prometheus's local storage is "not clustered or replicated", so losing that disk loses the data. Back it up with [snapshots](https://prometheus.io/docs/prometheus/latest/storage/).
 
-- Challenge: long-term storage. This is the biggest hurdle to deployment as a cluster. A remote filesystem is not an option: Prometheus doesn't support NFS or other non-POSIX filesystems ([storage](https://prometheus.io/docs/prometheus/latest/storage/)). Long-term storage means an always-on machine with a local disk (see [ADR-0001](ADR-0001-Prometheus-blackbox-and-grafana)). A better option could be using Kubernetes persistent volumes.
+- Challenge: local storage. A remote filesystem is not an option: Prometheus doesn't support NFS or other non-POSIX filesystems ([storage](https://prometheus.io/docs/prometheus/latest/storage/)). Long-term storage means an always-on machine with a local disk or block storage (see [ADR-0001](ADR-0001-Prometheus-blackbox-and-grafana)). Think of Prometheus as a single replica database that's not meant to scale.
+
+- Challenge: fault tolerance given the tight coupling of compute and storage. Can be relieved with replication (running 2 identidal instances with separate disks) or snapshoting of the block volume.
+
+- If the need for long-term retention arises, we can use remote writes into object storage. Thanos and Mimir are options.
 
 ## Querying
 
@@ -116,7 +120,7 @@ For the demo, I will start with a locally hosted container cluster orchestrated 
 
 - Annotate events with CSG notices and tickets.
 
-- Cloud deployment outside of department network, first with EC2, then with Kubernetes/ECS.
+- Cloud deployment outside of department network with EC2.
 
 - Cover more important access points
 
