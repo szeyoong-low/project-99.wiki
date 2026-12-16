@@ -14,7 +14,7 @@
     
     - Challenge: Imperial's GitLab instance and LabTS do not have publicly accessible health check endpoints. Requesting for the home page redirects (302) to a sign in page (200). For now, I will just request the sign in pages.
 
-    - Limitation: not meaningful for Scientia's frontend as it is a SPA. This will be addressed once we check the backend APIs.
+    - Limitation: not meaningful for Scientia's frontend as it is a SPA. This will be addressed once we check the backend APIs. For now, I will still probe the frontend server until I get the backend endpoint.
 
     - Every check send a `User-Agent` header that names `"project-99"`
 
@@ -38,13 +38,9 @@
 
     - Uptime = Probes that passed / Probes that ran, per Service per day
 
-- Median and P99 latency (total request time, including DNS and TLS).
+- Median and P95 latency (total request time, including DNS and TLS).
 
     - Failed probles are left out as they already count as downtime.
-
-- Minutes of downtime per day (not accurate until 24/7 monitoring starts).
-
-- Outages per week.
 
 ## Scraping
 
@@ -64,11 +60,43 @@ Users can make PromQL queries out of the box by accessing the HTTP API or web pa
 
 Grafana is a server app. It takes Prometheus as a [data source](https://grafana.com/docs/grafana/latest/datasources/prometheus/configure/) in its configuration file.
 
-- Key metrics: uptime percentage, response time, downtime counter
+- Key metrics:
+    
+    - Uptime percentage by day.
 
-- Time horizon: 90 days, and set the retention period to match. (This is only meaningful after deploment to the cloud.)
+    - Median and P95 latency.
+    
+    - Minutes of downtime per day (not accurate until 24/7 monitoring starts).
+
+    - Outages per week.
+
+- Time horizon: 90 days, and set the retention period to match.
 
 - Time periods: display an individual bar for each day
+- Display colours (caveat that they do not correspond to an SLO)
+
+    - Green: >= 99%
+    - Amber: 90-99%
+    - Red: < 90%
+    - Grey: No data at all throughout the day
+
+- Days run midnight to midnight Europe/London time, changing with British Summer Time, rather than UTC
+
+- Label each bar with coverage (Probes that ran / periods per day) in the tooltip.
+
+- Caveat that figures are partial until monitoring runs 24/7.
+
+- Dashboard should be configured as code.
+
+## Testing
+
+- Uptime, Outage and Response time as Prometheus recording rules. Their definitions then live in one place that can be tested, and Grafana just reads them.
+
+- Unit tests with `promtool test rules`. For example, the `18:58 / 19:00–19:20` scenario should produce exactly one Outage.
+
+- Config checks with `promtool check config` and Blackbox's `--config.check`.
+
+- One integration test that starts Docker Compose and confirms Prometheus has a `probe_success` series for each Service.
 
 ## Orchestration of components
 

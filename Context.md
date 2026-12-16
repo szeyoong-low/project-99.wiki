@@ -2,6 +2,10 @@
 
 I will focus on Imperial Computing's teaching needs instead of their research needs.
 
+## Key context
+
+- All submission deadlines are at 7pm local time, commonly on a Friday.
+
 ## Systems covered
 
 - [GitLab (self-hosted)](https://gitlab.doc.ic.ac.uk/)
