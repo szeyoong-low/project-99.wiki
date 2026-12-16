@@ -8,7 +8,7 @@
 
 - Frequency: once per minute
 
-- Blackbox Exporter for pinging public IP addresses
+- Blackbox Exporter probes each Service's URL
 
     - Challenge: it does not have support for SSH. Might need to build our own exporter if GitLab's built-in Prometheus metrics cannot be accessed. It might be possible to use its TCP probe to check reachability over SSH.
     
@@ -38,13 +38,13 @@
 
     - Uptime = Probes that passed / Probes that ran, per Service per day
 
-- Median and P95 latency (total request time, including DNS and TLS).
+- Median and P95 Response time (total request time, including DNS and TLS).
 
-    - Failed probles are left out as they already count as downtime.
+    - Failed Probes are left out as they already count as Downtime.
 
 ## Scraping
 
-The Prometheus server scrapes targets over HTTP by making a request to each exporter over HTTP (at the `/probe?target=...&module=...` endpoint by default), who in turn request the target (in the case of Blackbox) and translate responses into Prometheus format. A module can parameterise the translation. The server then runs the rule engine to decide whether to record or raise alerts.
+The Prometheus server scrapes targets by making an HTTP request to each exporter (at `/metrics` by default). Most exporters just report metrics they already hold. Blackbox is different: Prometheus calls its `/probe?target=...&module=...` endpoint, and Blackbox makes a request to the target and translates the response into Prometheus format. A module can parameterise the translation. The server then runs the rule engine to decide whether to record or raise alerts.
 
 ## Storage
 
@@ -64,9 +64,9 @@ Grafana is a server app. It takes Prometheus as a [data source](https://grafana.
     
     - Uptime percentage by day.
 
-    - Median and P95 latency.
+    - Median and P95 Response time.
     
-    - Minutes of downtime per day (not accurate until 24/7 monitoring starts).
+    - Minutes of Downtime per day (not accurate until 24/7 monitoring starts).
 
     - Outages per week.
 
@@ -82,7 +82,7 @@ Grafana is a server app. It takes Prometheus as a [data source](https://grafana.
 
 - Days run midnight to midnight Europe/London time, changing with British Summer Time, rather than UTC
 
-- Label each bar with coverage (Probes that ran / periods per day) in the tooltip.
+- Label each bar with coverage (Probes that ran / 1,440 Probes per day) in the tooltip.
 
 - Caveat that figures are partial until monitoring runs 24/7.
 
