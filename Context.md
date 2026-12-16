@@ -40,9 +40,11 @@ I will focus on Imperial Computing's teaching needs instead of their research ne
 
     - Web UI and assignment submission service can be unavailable near deadlines.
 
-    - No API exposed, all actions must be done through the web UI.
+    - API not exposed, all actions must be done through the web UI.
 
-    - Developed by EdTech
+    - Frontend is a single-page app (SPA) that requests from the [backend](https://scientia.doc.ic.ac.uk/api).
+
+    - Developed by EdTech.
 
 <img src="./labts-architecture.png" />
 
