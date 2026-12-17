@@ -23,7 +23,7 @@ Code lives under `src/`, laid out as the steps describe.
 4. ✅ ~~**Failure semantics.**~~ In the same Bats file, call Blackbox's `/probe` with the real `http_gitlab` module against `http://prometheus:9090/` (a 302) and `http://prometheus:9090/-/healthy` (a 200 with the wrong text). Assert `probe_success 0` *and* the cause: `probe_http_status_code 302`, and `probe_failed_due_to_regex 1`.
 5. ✅ ~~**Retention and persistence.**~~ Add a named volume `prometheus-data` at `/var/prometheus`, and set `command:` to the config path, the storage path and `--storage.tsdb.retention.time=90d`. Overriding `command:` replaces all the image's default arguments, so all three must be listed. The test asserts the flag via `GET /api/v1/status/flags`. Check by hand once that a series survives `docker compose down && docker compose up -d`.
 6. ✅ ~~**README.**~~ List the prerequisites (Docker, `docker login dhi.io`), give the one command `docker compose up -d`, warn about `down -v`, and say how to run the checks and the tests.
-7. **Review, then close out.** Run the full suite, run the code review, bump the wiki submodule pointer, and record any deviations here.
+7. ✅ ~~**Review, then close out.**~~ Run the full suite, run the code review, bump the wiki submodule pointer, and record any deviations here.
 
 ## Deviations
 
