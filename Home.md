@@ -5,6 +5,7 @@ Welcome to the project-99 wiki!
 ### Tech stack
 
 | Function | Tool |
+|---|---|
 | Metric scraping, storage, querying | Prometheus |
 | Service probing | Blackbox exporter |
 | Visualisation | Grafana |
