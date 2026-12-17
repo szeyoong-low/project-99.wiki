@@ -13,3 +13,13 @@ Welcome to the project-99 wiki!
 | CI | GitHub Actions |
 | Testing | Bats |
 | Context engineering | Claude skills (creds: Matt Pocock) |
+
+### Architecture decision resolutions
+
+- [ADR-0001: Prometheus, Blackbox Exporter and Grafana for monitoring](ADR-0001-Prometheus-blackbox-and-grafana)
+- [ADR-0002: Probe results are labelled with `service`, using the Glossary name](ADR-0002-Service-label)
+- [ADR-0003: Prometheus data lives in a named Docker volume, kept for 90 days](ADR-0003-Prometheus-data-in-a-named-volume)
+
+### Plans
+
+- [Plan 2: Probe the three Services and store the results in Prometheus](Plan-2-Probe-the-three-Services) ([#2](https://github.com/szeyoong-low/project-99/issues/2))
