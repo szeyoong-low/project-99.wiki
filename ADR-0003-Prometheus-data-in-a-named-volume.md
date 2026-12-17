@@ -16,5 +16,5 @@ Losing stored Probe results can't be undone, and moving them later takes a migra
 ## Consequences
 
 - Compose names a project after the directory that holds the Compose file unless told otherwise ([Specify a project name](https://docs.docker.com/compose/how-tos/project-name/)), and the volume is created as `<project>_prometheus-data`. Without the fixed `name: project-99`, a clone into another directory would silently start an empty volume.
-- `docker compose down -v` deletes the volume and all history. The README warns about it.
+- `docker compose down -v` deletes the volume and all history. The setup steps in `CONTRIBUTING.md` warn about it.
 - The volume is on the host's local disk. Prometheus's local storage is "not clustered or replicated", and NFS is not supported ([storage](https://prometheus.io/docs/prometheus/latest/storage/)). Backups are snapshots, which are not set up yet. This matches the consequences in [ADR-0001](ADR-0001-Prometheus-blackbox-and-grafana).
