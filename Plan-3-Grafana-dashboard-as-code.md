@@ -23,6 +23,12 @@ Ticket: [#3](https://github.com/szeyoong-low/project-99/issues/3). It completes 
   - A Bats test polls `GET /api/datasources/uid/prometheus/health` until it returns `OK`, or a deadline passes.
   - `scripts/run-tests.sh` runs a byte-for-byte round trip: export the freshly provisioned dashboards to a temporary folder, then `diff -r` against `src/grafana/dashboards/`. That proves the dashboard is provisioned with its uid and Europe/London time zone.
   - `scripts/check-config.sh` gets no new check.
+  - **A broken dashboard file fails silently in the UI.** This was observed on Grafana 13.3.3 in step 3.
+    - The provider rescans every `updateIntervalSeconds` (10 s). If a file won't parse (bad JSON) or doesn't match the v2 schema (for example a wrong field type), Grafana logs `level=error` under `logger=provisioning.dashboard`, with `failed to load dashboard from` or `failed to save dashboard`.
+    - It keeps serving the last version that loaded. A new file that never loaded is simply missing.
+    - To watch for errors: `docker compose logs -f grafana | grep provisioning.dashboard`.
+    - Grafana stores the MD5 of the file it last loaded in the `grafana.app/sourceChecksum` annotation, and that equals `md5sum` of the file. A mismatch means the file on disk was rejected.
+    - The round trip above also catches it: the export returns the old version, so `diff -r` fails.
 
 ## Steps
 
