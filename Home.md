@@ -20,6 +20,7 @@ Welcome to the project-99 wiki!
 - [ADR-0001: Prometheus, Blackbox Exporter and Grafana for monitoring](ADR-0001-Prometheus-blackbox-and-grafana)
 - [ADR-0002: Probe results are labelled with `service`, using the Glossary name](ADR-0002-Service-label)
 - [ADR-0003: Prometheus data lives in a named Docker volume, kept for 90 days](ADR-0003-Prometheus-data-in-a-named-volume)
+- [ADR-0004: Dashboards are v2 resource JSON files, loaded by file provisioning](ADR-0004-Dashboards-as-v2-resource-JSON)
 
 ### Plans
 
