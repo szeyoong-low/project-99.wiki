@@ -29,7 +29,7 @@ Ticket: [#3](https://github.com/szeyoong-low/project-99/issues/3). It completes 
 Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the dashboard provider) and `dashboards/`.
 
 0. ✅ ~~**Spike the image and the API.**~~ The facts are in D1 and D7, and in ADR-0004.
-1. **Integration test, red.**
+1. ✅ ~~**Integration test, red.**~~
    - Add `GRAFANA_URL=http://grafana:3000` to `test/test_helper.bash`.
    - Write `test/test-grafana.bats`. It polls the data source health check (D8) with BusyBox `wget` until it reports `OK`, or a deadline passes.
    - Watch it fail: there's no Grafana yet.
