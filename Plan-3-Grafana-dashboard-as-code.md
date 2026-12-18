@@ -33,7 +33,7 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
    - Add `GRAFANA_URL=http://grafana:3000` to `test/test_helper.bash`.
    - Write `test/test-grafana.bats`. It polls the data source health check (D8) with BusyBox `wget` until it reports `OK`, or a deadline passes.
    - Watch it fail: there's no Grafana yet.
-2. **Tracer bullet: Grafana with the provisioned data source.**
+2. ✅ ~~**Tracer bullet: Grafana with the provisioned data source.**~~
    - Add a `grafana` service to `compose.yaml`:
      - the pinned image (D7)
      - the port `${HOST_IP:?}:${GRAFANA_PORT:?}:3000`
@@ -41,7 +41,7 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
      - `./src/grafana/provisioning` mounted read-only at `/etc/grafana/provisioning`
      - no volume, with a comment saying why (D4)
    - Add `GRAFANA_PORT` to `.env.example`.
-   - Write `src/grafana/provisioning/datasources/prometheus.yaml` with `uid: prometheus` (D3).
+   - Write `src/grafana/provisioning/datasources/prometheus-datasource.yaml` with `uid: prometheus` (D3).
    - The test goes green. Point the URL at a wrong host once, to see it go red.
 3. **An empty dashboard, provisioned from a file.**
    - Write `src/grafana/provisioning/dashboards/dashboards.yaml`: a `type: file` provider, `allowUiUpdates: true`, reading `/etc/grafana/dashboards`.
