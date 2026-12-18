@@ -25,3 +25,4 @@ Welcome to the project-99 wiki!
 ### Plans
 
 - [Plan 2: Probe the three Services and store the results in Prometheus](Plan-2-Probe-the-three-Services) ([#2](https://github.com/szeyoong-low/project-99/issues/2))
+- [Plan 3: Show Probe results in a Grafana dashboard defined as code](Plan-3-Grafana-dashboard-as-code) ([#3](https://github.com/szeyoong-low/project-99/issues/3))

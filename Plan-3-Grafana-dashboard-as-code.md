@@ -1,0 +1,78 @@
+# Plan: Show Probe results in a Grafana dashboard defined as code
+
+Ticket: [#3](https://github.com/szeyoong-low/project-99/issues/3). It completes the Phase 1 tracer bullet (probe → store → see) and blocks #4 to #7.
+
+## Decisions
+
+- **D1. Format:** each dashboard is a `dashboard.grafana.app/v2` resource in a `.json` file under `src/grafana/dashboards/`. It is loaded by classic file provisioning (a `type: file` provider) from a read-only bind mount. A `.yaml` dashboard is silently ignored, so files must be `.json`. See [ADR-0004](ADR-0004-Dashboards-as-v2-resource-JSON).
+- **D2. UI edits back to the repo:**
+  - The dashboard provider sets `allowUiUpdates: true`. Grafana's database is only a scratch buffer, and the routine is *save → export → commit*.
+  - The export is `scripts/export-dashboard.sh`, which wraps [gcx](https://grafana.com/docs/grafana/latest/ai-tools/grafana-cli/gcx/) run from its official image, pinned by digest.
+  - Spec defaults that Grafana adds are committed once. Server-managed metadata (`resourceVersion`, `generation`, `creationTimestamp`, the `grafana.app/*` annotations, and so on) is stripped.
+  - An export that writes nothing fails.
+- **D3. Data source reference:** provisioned with `uid: prometheus` and `url: http://prometheus:9090`. Panels refer to it by that uid, with no data source variable, which keeps a future public dashboard possible.
+- **D4. Grafana state:** no volume. Every recreate starts from the files alone. Unexported UI saves are lost on any recreate: `scripts/run-tests.sh`, `docker compose down`, or `up` after a config change. Credentials come from config, never from tokens created in the UI. A fresh start takes about 11 s, so the tests poll for readiness.
+- **D5. Access:** anonymous `Editor` on `HOST_IP` (`127.0.0.1`), with no login. Anyone who can reach the port can edit, which is accepted and documented. The export script reads `GRAFANA_SERVER` from the environment. If gcx refuses to run without credentials, it falls back to basic auth as `admin`.
+- **D6. Panels:**
+  - *Latest Probe result:* a Stat panel on an **Instant** `probe_success` query, keyed on `service`. Calculation **Last**. Mappings: 1 → Up (green), 0 → Down (red), Null → No data (grey). **No value** is set to "No data".
+  - *History:* a State timeline with "Connect null values" off and the same mappings.
+  - The No data grey is shared with #4.
+  - Known blind spot: when no staleness marker is written (Prometheus frozen or restarted), the last value carries forward for up to 5 minutes.
+- **D7. Image:** `dhi.io/grafana:13.4.0@sha256:6f69f66430ee6ca5122e1f68f3a87be101044832ba1b652f7db4e4fb31246acc`, pinned in `compose.yaml` only. It runs as user `65532`, has no shell and declares no `VOLUME`.
+- **D8. Tests:**
+  - A Bats test polls `GET /api/datasources/uid/prometheus/health` until it returns `OK`, or a deadline passes.
+  - `scripts/run-tests.sh` runs a byte-for-byte round trip: export the freshly provisioned dashboards to a temporary folder, then `diff -r` against `src/grafana/dashboards/`. That proves the dashboard is provisioned with its uid and Europe/London time zone.
+  - `scripts/check-config.sh` gets no new check.
+
+## Steps
+
+Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the dashboard provider) and `dashboards/`.
+
+0. ✅ ~~**Spike the image and the API.**~~ The facts are in D1 and D7, and in ADR-0004.
+1. **Integration test, red.**
+   - Add `GRAFANA_URL=http://grafana:3000` to `test/test_helper.bash`.
+   - Write `test/test-grafana.bats`. It polls the data source health check (D8) with BusyBox `wget` until it reports `OK`, or a deadline passes.
+   - Watch it fail: there's no Grafana yet.
+2. **Tracer bullet: Grafana with the provisioned data source.**
+   - Add a `grafana` service to `compose.yaml`:
+     - the pinned image (D7)
+     - the port `${HOST_IP:?}:${GRAFANA_PORT:?}:3000`
+     - anonymous Editor, set with `GF_AUTH_ANONYMOUS_ENABLED` and `GF_AUTH_ANONYMOUS_ORG_ROLE` (D5)
+     - `./src/grafana/provisioning` mounted read-only at `/etc/grafana/provisioning`
+     - no volume, with a comment saying why (D4)
+   - Add `GRAFANA_PORT` to `.env.example`.
+   - Write `src/grafana/provisioning/datasources/prometheus.yaml` with `uid: prometheus` (D3).
+   - The test goes green. Point the URL at a wrong host once, to see it go red.
+3. **An empty dashboard, provisioned from a file.**
+   - Write `src/grafana/provisioning/dashboards/dashboards.yaml`: a `type: file` provider, `allowUiUpdates: true`, reading `/etc/grafana/dashboards`.
+   - Mount `./src/grafana/dashboards` read-only at that path.
+   - Add `src/grafana/dashboards/probes.json`: a v2 resource with `metadata.name: probes`, a title, `timeSettings.timezone: Europe/London`, and an empty layout.
+   - Check it by hand through `/apis/dashboard.grafana.app/v2/namespaces/default/dashboards/probes`.
+   - Break the JSON once and record what Grafana does (D8).
+4. **The export script, round-tripping the empty dashboard.** This is the riskiest step.
+   - *Red:* make `scripts/run-tests.sh` export into a temporary folder and `diff -r` it against `src/grafana/dashboards/`. It fails, because there's no script yet.
+   - Add a `gcx` service to `compose.yaml` under a profile, pinned by digest like `bats`, with `GRAFANA_SERVER=http://grafana:3000`.
+   - Write `scripts/export-dashboard.sh [out-dir]`, defaulting to `src/grafana/dashboards/`. It runs `docker compose run --rm` on that service with the output folder mounted, and as the host user, so the files aren't owned by the image's user.
+   - Find out, and record:
+     - whether gcx works with no credentials (D5)
+     - whether it needs `--include-managed`
+     - which fields it strips
+   - Add a `jq` post-filter only if server-managed fields survive.
+   - Make an export that writes nothing fail.
+   - *Green:* commit Grafana's spec defaults into `probes.json` once, so the round trip comes back byte for byte.
+   - Then save a UI edit, export it, and check that the diff shows only that edit.
+5. **The two panels, built in the UI and exported with the script** (D6).
+   - Build the Stat panel and the State timeline in the UI.
+   - Stop Blackbox for 2 minutes: both panels show grey No data, not red and not a stale green.
+   - Commit the export. The round trip stays green.
+6. **Docs and CI.**
+   - `.env.example`: a comment next to `HOST_IP` saying Grafana is open to anyone who can reach the port.
+   - `CONTRIBUTING.md`: the dashboard URL; the *save → export → commit* routine; what wipes unexported saves; and that dashboard files are always the script's output and never hand-formatted.
+   - The README's prerequisites and commands.
+   - Check that CI runs unchanged. The gcx image comes from Docker Hub, so it needs no new login.
+7. **Review, then close out.**
+   - Run the full suite and the code review.
+   - Bump the wiki submodule pointer.
+   - Record any deviations here.
+
+## Deviations
