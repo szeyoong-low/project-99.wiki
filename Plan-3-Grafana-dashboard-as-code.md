@@ -18,7 +18,7 @@ Ticket: [#3](https://github.com/szeyoong-low/project-99/issues/3). It completes 
   - *History:* a State timeline with "Connect null values" off and the same mappings.
   - The No data grey is shared with #4.
   - Known blind spot: when no staleness marker is written (Prometheus frozen or restarted), the last value carries forward for up to 5 minutes.
-- **D7. Image:** `dhi.io/grafana:13.4.0@sha256:6f69f66430ee6ca5122e1f68f3a87be101044832ba1b652f7db4e4fb31246acc`, pinned in `compose.yaml` only. It runs as user `65532`, has no shell and declares no `VOLUME`.
+- **D7. Image:** `dhi.io/grafana:13.3@sha256:3cad220a6f4cf6fc7be25f47a48f4d13ef2acb46bb24a4394e9358e77458a209` (Grafana 13.3.3), pinned in `compose.yaml` only. It runs as user `65532`, has no shell and declares no `VOLUME`.
 - **D8. Tests:**
   - A Bats test polls `GET /api/datasources/uid/prometheus/health` until it returns `OK`, or a deadline passes.
   - `scripts/run-tests.sh` runs a byte-for-byte round trip: export the freshly provisioned dashboards to a temporary folder, then `diff -r` against `src/grafana/dashboards/`. That proves the dashboard is provisioned with its uid and Europe/London time zone.
@@ -47,10 +47,10 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
      - `./src/grafana/provisioning` mounted read-only at `/etc/grafana/provisioning`
      - no volume, with a comment saying why (D4)
    - Add `GRAFANA_PORT` to `.env.example`.
-   - Write `src/grafana/provisioning/datasources/prometheus-datasource.yaml` with `uid: prometheus` (D3).
+   - Write `src/grafana/provisioning/datasources/prometheus-datasource.yml` with `uid: prometheus` (D3).
    - The test goes green. Point the URL at a wrong host once, to see it go red.
-3. **An empty dashboard, provisioned from a file.**
-   - Write `src/grafana/provisioning/dashboards/dashboards.yaml`: a `type: file` provider, `allowUiUpdates: true`, reading `/etc/grafana/dashboards`.
+3. ✅ ~~**An empty dashboard, provisioned from a file.**~~
+   - Write `src/grafana/provisioning/dashboards/dashboard.yml`: a `type: file` provider, `allowUiUpdates: true`, reading `/etc/grafana/dashboards`.
    - Mount `./src/grafana/dashboards` read-only at that path.
    - Add `src/grafana/dashboards/probes.json`: a v2 resource with `metadata.name: probes`, a title, `timeSettings.timezone: Europe/London`, and an empty layout.
    - Check it by hand through `/apis/dashboard.grafana.app/v2/namespaces/default/dashboards/probes`.
@@ -82,3 +82,6 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
    - Record any deviations here.
 
 ## Deviations
+
+- **D7 image:** pinned to `13.3` (Grafana 13.3.3), not the `13.4.0` used in the spike and in ADR-0004. The 13.3 image also runs as `65532`, has no shell and declares no `VOLUME`.
+- **Provisioning file names:** `prometheus-datasource.yml` and `dashboard.yml`, not `prometheus-datasource.yaml` and `dashboards.yaml`.
