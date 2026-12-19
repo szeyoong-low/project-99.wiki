@@ -77,12 +77,12 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
    - Build the Stat panel and the State timeline in the UI.
    - Stop Blackbox for 2 minutes: both panels show grey No data, not red and not a stale green.
    - Commit the export. The round trip stays green.
-6. **Docs and CI.**
+6. ✅ ~~**Docs and CI.**~~
    - `.env.example`: a comment next to `HOST_IP` saying Grafana is open to anyone who can reach the port.
    - `CONTRIBUTING.md`: the dashboard URL; the *save → export → commit* routine; what wipes unexported saves; and that dashboard files are always the script's output and never hand-formatted.
    - The README's prerequisites and commands.
    - Check that CI runs unchanged. The gcx image comes from Docker Hub, so it needs no new login.
-7. **Review, then close out.**
+7. ✅ ~~**Review, then close out.**~~
    - Run the full suite and the code review.
    - Bump the wiki submodule pointer.
    - Record any deviations here.
@@ -91,3 +91,6 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
 
 - **D7 image:** pinned to `13.3` (Grafana 13.3.3), not the `13.4.0` used in the spike and in ADR-0004. The 13.3 image also runs as `65532`, has no shell and declares no `VOLUME`.
 - **Provisioning file names:** `prometheus-datasource.yml` and `dashboard.yml`, not `prometheus-datasource.yaml` and `dashboards.yaml`.
+- **Step 4, `gcx` service:** it also sets `GCX_TELEMETRY=disabled`, which silences the notice gcx prints about telemetry collection on every run.
+- **Step 4, spec defaults:** the step 4 export had `autoRefreshIntervals: null`. The UI save in step 5 replaced it with Grafana's full list (`5s` to `1d`), and the committed file keeps that list. The round trip is unaffected.
+- **Step 6, README:** the prerequisites, commands and dashboard URL are in `CONTRIBUTING.md`, not the README, which is where Plan 2 put the setup steps.
