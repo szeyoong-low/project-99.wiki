@@ -73,7 +73,7 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
    - Make an export that writes nothing fail. gcx itself exits 0 when it pulls nothing, so the script checks that at least one file was written.
    - *Green:* commit Grafana's spec defaults into `probes.json` once, so the round trip comes back byte for byte.
    - Then save a UI edit, export it, and check that the diff shows only that edit. Done through the API instead (a `PUT` of the v2 resource with a new title); the diff showed only the title.
-5. **The two panels, built in the UI and exported with the script** (D6).
+5. ✅ ~~**The two panels, built in the UI and exported with the script**~~ (D6).
    - Build the Stat panel and the State timeline in the UI.
    - Stop Blackbox for 2 minutes: both panels show grey No data, not red and not a stale green.
    - Commit the export. The round trip stays green.
