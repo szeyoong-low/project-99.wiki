@@ -7,7 +7,7 @@ Ticket: [#3](https://github.com/szeyoong-low/project-99/issues/3). It completes 
 - **D1. Format:** each dashboard is a `dashboard.grafana.app/v2` resource in a `.json` file under `src/grafana/dashboards/`. It is loaded by classic file provisioning (a `type: file` provider) from a read-only bind mount. A `.yaml` dashboard is silently ignored, so files must be `.json`. See [ADR-0004](ADR-0004-Dashboards-as-v2-resource-JSON).
 - **D2. UI edits back to the repo:**
   - The dashboard provider sets `allowUiUpdates: true`. Grafana's database is only a scratch buffer, and the routine is *save → export → commit*.
-  - The export is `scripts/export-dashboard.sh`, which wraps [gcx](https://grafana.com/docs/grafana/latest/ai-tools/grafana-cli/gcx/) run from its official image, pinned by digest.
+  - The export is `scripts/export-dashboards.sh`, which wraps [gcx](https://grafana.com/docs/grafana/latest/ai-tools/grafana-cli/gcx/) run from its official image, pinned by digest.
   - Spec defaults that Grafana adds are committed once. Server-managed metadata (`resourceVersion`, `generation`, `creationTimestamp`, the `grafana.app/*` annotations, and so on) is stripped.
   - An export that writes nothing fails.
 - **D3. Data source reference:** provisioned with `uid: prometheus` and `url: http://prometheus:9090`. Panels refer to it by that uid, with no data source variable, which keeps a future public dashboard possible.
@@ -58,7 +58,7 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
 4. ✅ ~~**The export script, round-tripping the empty dashboard.**~~ This is the riskiest step.
    - *Red:* make `scripts/run-tests.sh` export into a temporary folder and `diff -r` it against `src/grafana/dashboards/`. It fails, because there's no script yet.
    - Add a `gcx` service to `compose.yaml` under a profile, pinned by digest like `bats`, with `GRAFANA_SERVER=http://grafana:3000`, `GRAFANA_ORG_ID=1`, `HOME=/tmp` and `working_dir: /tmp`.
-   - Write `scripts/export-dashboard.sh [out-dir]`, defaulting to `src/grafana/dashboards/`. It runs `docker compose run --rm` on that service with the output folder mounted, and as the host user, so the files aren't owned by the image's user.
+   - Write `scripts/export-dashboards.sh [out-dir]`, defaulting to `src/grafana/dashboards/`. It runs `docker compose run --rm` on that service with the output folder mounted, and as the host user, so the files aren't owned by the image's user.
    - Findings, from gcx 1.12.0 against Grafana 13.3.3:
      - **Working directory and `HOME`:** run as the host user, gcx needs both changed, so the service sets `working_dir: /tmp` and `HOME=/tmp`.
        - gcx looks for `./.gcx.yaml` in its working directory. The image's `WorkingDir` is `/home/nonroot`, which only user `65532` can open, so it fails with `lstat /home/nonroot/.gcx.yaml: permission denied`.
@@ -94,3 +94,4 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
 - **Step 4, `gcx` service:** it also sets `GCX_TELEMETRY=disabled`, which silences the notice gcx prints about telemetry collection on every run.
 - **Step 4, spec defaults:** the step 4 export had `autoRefreshIntervals: null`. The UI save in step 5 replaced it with Grafana's full list (`5s` to `1d`), and the committed file keeps that list. The round trip is unaffected.
 - **Step 6, README:** the prerequisites, commands and dashboard URL are in `CONTRIBUTING.md`, not the README, which is where Plan 2 put the setup steps.
+- **Step 7, script name:** renamed `export-dashboard.sh` to `export-dashboards.sh` after the review, because it exports every dashboard. D2 and step 4 use the new name.
