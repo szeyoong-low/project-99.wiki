@@ -12,7 +12,7 @@ Ticket: [#3](https://github.com/szeyoong-low/project-99/issues/3). It completes 
   - An export that writes nothing fails.
 - **D3. Data source reference:** provisioned with `uid: prometheus` and `url: http://prometheus:9090`. Panels refer to it by that uid, with no data source variable, which keeps a future public dashboard possible.
 - **D4. Grafana state:** no volume. Every recreate starts from the files alone. Unexported UI saves are lost on any recreate: `scripts/run-tests.sh`, `docker compose down`, or `up` after a config change. Credentials come from config, never from tokens created in the UI. A fresh start takes about 11 s, so the tests poll for readiness.
-- **D5. Access:** anonymous `Editor` on `HOST_IP` (`127.0.0.1`), with no login. Anyone who can reach the port can edit, which is accepted and documented. The export script reads `GRAFANA_SERVER` from the environment. If gcx refuses to run without credentials, it falls back to basic auth as `admin`.
+- **D5. Access:** anonymous `Editor` on `HOST_IP` (`127.0.0.1`), with no login. Anyone who can reach the port can edit, which is accepted and documented. The export needs no credentials: gcx reads dashboards through anonymous access (confirmed in step 4). `GRAFANA_SERVER` and `GRAFANA_ORG_ID` are fixed in `compose.yaml`, not in `.env`, because the service name and the org don't vary by host.
 - **D6. Panels:**
   - *Latest Probe result:* a Stat panel on an **Instant** `probe_success` query, keyed on `service`. Calculation **Last**. Mappings: 1 → Up (green), 0 → Down (red), Null → No data (grey). **No value** is set to "No data".
   - *History:* a State timeline with "Connect null values" off and the same mappings.
@@ -55,18 +55,24 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
    - Add `src/grafana/dashboards/probes.json`: a v2 resource with `metadata.name: probes`, a title, `timeSettings.timezone: Europe/London`, and an empty layout.
    - Check it by hand through `/apis/dashboard.grafana.app/v2/namespaces/default/dashboards/probes`.
    - Break the JSON once and record what Grafana does (D8).
-4. **The export script, round-tripping the empty dashboard.** This is the riskiest step.
+4. ✅ ~~**The export script, round-tripping the empty dashboard.**~~ This is the riskiest step.
    - *Red:* make `scripts/run-tests.sh` export into a temporary folder and `diff -r` it against `src/grafana/dashboards/`. It fails, because there's no script yet.
-   - Add a `gcx` service to `compose.yaml` under a profile, pinned by digest like `bats`, with `GRAFANA_SERVER=http://grafana:3000`.
+   - Add a `gcx` service to `compose.yaml` under a profile, pinned by digest like `bats`, with `GRAFANA_SERVER=http://grafana:3000`, `GRAFANA_ORG_ID=1`, `HOME=/tmp` and `working_dir: /tmp`.
    - Write `scripts/export-dashboard.sh [out-dir]`, defaulting to `src/grafana/dashboards/`. It runs `docker compose run --rm` on that service with the output folder mounted, and as the host user, so the files aren't owned by the image's user.
-   - Find out, and record:
-     - whether gcx works with no credentials (D5)
-     - whether it needs `--include-managed`
-     - which fields it strips
-   - Add a `jq` post-filter only if server-managed fields survive.
-   - Make an export that writes nothing fail.
+   - Findings, from gcx 1.12.0 against Grafana 13.3.3:
+     - **Working directory and `HOME`:** run as the host user, gcx needs both changed, so the service sets `working_dir: /tmp` and `HOME=/tmp`.
+       - gcx looks for `./.gcx.yaml` in its working directory. The image's `WorkingDir` is `/home/nonroot`, which only user `65532` can open, so it fails with `lstat /home/nonroot/.gcx.yaml: permission denied`.
+       - The host UID has no entry in the image's `/etc/passwd`, so Docker sets `HOME=/`. gcx then fails with `mkdir /.config: permission denied` when it creates its config folder.
+     - **Org ID:** for on-prem Grafana, gcx needs `GRAFANA_ORG_ID=1`, or it fails with `missing stacks.default.grafana.org-id`.
+     - **Credentials (D5):** none needed. With `GRAFANA_USER` and `GRAFANA_PASSWORD` empty, it still pulls the dashboard through anonymous access.
+     - **`--include-managed`:** needed. Without it, gcx skips the file-provisioned dashboard and still exits 0 with `0 resources pulled`.
+     - **Fields it keeps:** gcx strips nothing useful. The export keeps `metadata.annotations` (six `grafana.app/*` keys, and `sourceChecksum` and `sourceTimestamp` change whenever the file does), `metadata.labels: {}` and `metadata.namespace: "default"`. So a `jq` post-filter is needed: `del(.metadata.annotations, .metadata.labels, .metadata.namespace)`. Run `jq` from a pinned image (`ghcr.io/jqlang/jq`, as a `jq` service under the same profile) rather than relying on the host.
+     - **Spec defaults it adds:** under `timeSettings`, `autoRefresh: ""`, `autoRefreshIntervals: null`, `fiscalYearStartMonth: 0` and `hideTimepicker: false`.
+     - **Key order:** keys are sorted alphabetically (`title` comes after `timeSettings`), so the committed file must be too.
+     - **Layout:** gcx writes to `<out>/dashboards.v2.dashboard.grafana.app/probes.json`, not `<out>/probes.json`. So the script pulls into a scratch folder, then runs each file through `jq` into the output folder. That keeps the layout flat for `diff -r`, and a failed export leaves the output folder untouched.
+   - Make an export that writes nothing fail. gcx itself exits 0 when it pulls nothing, so the script checks that at least one file was written.
    - *Green:* commit Grafana's spec defaults into `probes.json` once, so the round trip comes back byte for byte.
-   - Then save a UI edit, export it, and check that the diff shows only that edit.
+   - Then save a UI edit, export it, and check that the diff shows only that edit. Done through the API instead (a `PUT` of the v2 resource with a new title); the diff showed only the title.
 5. **The two panels, built in the UI and exported with the script** (D6).
    - Build the Stat panel and the State timeline in the UI.
    - Stop Blackbox for 2 minutes: both panels show grey No data, not red and not a stale green.
