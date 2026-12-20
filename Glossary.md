@@ -30,6 +30,10 @@ _Avoid_: gap, blackout
 A run of at least two consecutive failed Probes of a Service. It ends at the next Probe that passes.
 _Avoid_: incident, downtime event
 
+**Day**:
+A calendar day in London time, from midnight to midnight, changing with British Summer Time. It is 24 hours long, or 23 or 25 on the days the clocks change. Daily figures such as Uptime are per Day.
+_Avoid_: UTC day, 24 hours
+
 **Uptime**:
 The share of Probes of a Service that passed over a period, with No data left out.
 _Avoid_: availability, health

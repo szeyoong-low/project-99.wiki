@@ -162,7 +162,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
    - Check that a second run writes no blocks.
    - Record how long the backfilled samples took to become queryable. The expectation is within a minute (D6).
      - Results: It ran within a minute, though I forgot to record down the output.
-8. **Docs.**
+8. ✅ ~~**Docs.**~~
    - Write ADR-0005 on the series shape, names, `day` label, the day-start rule, no `@` in rules, the two-step backfill, and renaming plus backfill for changed rules (D1, D2, D3, D6).
    - Add a **Day** entry to the Glossary: a calendar day in London time, 23 to 25 hours long.
    - `CONTRIBUTING.md`: where rules and rule tests live, and when to run the backfill script.
