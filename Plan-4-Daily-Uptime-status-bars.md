@@ -69,7 +69,7 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
     ```
 
     `@ end()` pins the right-hand side to the end of the dashboard's range, so it gives one series per Service at every step, for one hour's worth of samples.
-  - **Open risk:** coverage in the same tooltip as Uptime. Status history draws each series as its own row, so step 5 spikes it. Fallback: a thin coverage row under each Service.
+  - ~~**Open risk:** coverage in the same tooltip as Uptime.~~ Settled in step 5: a second query reads `coverage_ratio`, hidden from the boxes, and the tooltip is in "All" mode. Coverage gets its own tooltip lines, not a place beside each Uptime.
 - **D5. Coverage:** minutes of the London day so far with at least one Probe ÷ minutes of the London day so far.
   - A full day is 100% on 23-, 24- and 25-hour days, and today's bar isn't understated.
   - It stays within 0 to 100% despite scrape drift. On the WSL2 laptop, scrapes come every 56 to 59 s.
@@ -130,15 +130,19 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
      - two samples in one minute count as one minute;
      - ~~a full day still gives 1 with `london-day` evaluated before `london-time` (`group_eval_order` reversed), as can happen live (D5's open risk).~~ Replaced by the phase tests (see Deviations).
    - Extend the clock-change test groups to cover all four rules.
-5. **Spike: coverage in the Uptime tooltip** (D4's open risk).
-   - Try hiding the coverage series from the boxes but keeping it in the tooltip.
-   - If that can't be done, take the fallback: a thin coverage row under each Service.
-   - Record the result here.
+5. ✅ ~~**Spike: coverage in the Uptime tooltip**~~ (D4's open risk).
+   - ~~Try hiding the coverage series from the boxes but keeping it in the tooltip.~~
+   - ~~If that can't be done, take the fallback: a thin coverage row under each Service.~~
+   - **Result:** coverage goes in the tooltip, on its own lines, in "All" mode. See Deviations.
+     - Query B reads `coverage_ratio` with the D2 read query. The override "Fields returned by query B" → **Hide in area** (`custom.hideFrom.viz`) hides its rows. Don't use the query's eye icon (`"hidden": true`): it stops the query from running, so its data never reaches the tooltip.
+     - In "Single" mode the tooltip shows only the hovered box's value.
+     - In "All" mode it shows every field at the hovered day, including those hidden with Hide in area. With three Services, that's six lines.
 6. **Panel polish** (D4).
    - Switch the panel to `mean`.
    - Thresholds give the ticket's colours.
    - The −1 fill plus a value mapping gives grey "No data". Check it on the overnight gaps since 17 Dec.
-   - Coverage goes in the tooltip, as settled in step 5.
+   - Coverage goes in the tooltip, as settled in step 5: query B, Hide in area, and the tooltip in "All" mode. Check in the UI that hidden coverage shows in the tooltip, as the source says. Type B's expression with plain newlines, not `\r\n`.
+   - Try the dashboard's **Graph tooltip** set to *Shared tooltip*. Hovering a day here then shows that day in the other daily panels too: Downtime (#5) and Response time (#7).
    - The panel text says the colours aren't an SLO, that figures are partial until monitoring runs 24/7, and what coverage means.
    - Export it. The round trip stays green.
 7. **Backfill script** (D6).
@@ -192,3 +196,9 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
 - **20 Dec 2026, step 4: `mean` is `sum` ÷ `count`, inlined** (D3).
   - `avg_over_time` would weight each minute equally, not each Probe, and average the series' averages when a Service has more than one series.
 - **20 Dec 2026, step 4: the rule tests are slow.** `london-day.test.yml` takes about 3 minutes (190 s), because each test group evaluates all four rules at every minute of a day or more, each with a 25-hour subquery. It runs in `scripts/check-config.sh`, and so in the pre-push hook. If that's too slow, the test files could run in parallel containers.
+- **20 Dec 2026, step 5: coverage gets its own tooltip lines, and the fallback was never possible** (D4, step 6).
+  - In "Single" mode, a Status history tooltip can't show anything but the hovered box's own value. Its tooltip, [`StateTimelineTooltip.tsx`](https://raw.githubusercontent.com/grafana/grafana/v13.3.3/public/app/plugins/panel/state-timeline/StateTimelineTooltip.tsx), builds its lines with `getFieldDisplayItems` ([`VizTooltip/utils.ts`](https://raw.githubusercontent.com/grafana/grafana/v13.3.3/packages/grafana-ui/src/components/VizTooltip/utils.ts)). In Single mode that skips every field but the hovered one. It can add extra fields, but Status history passes none.
+  - In "All" mode it shows every field at the hovered time. It skips fields marked `hideFrom.tooltip`, but not those marked only `hideFrom.viz`. So coverage can be hidden from the boxes and still appear in the tooltip.
+  - "Tooltip from field", which renders another field in a cell's tooltip, exists only in the Table panel ([`table/module.tsx`](https://raw.githubusercontent.com/grafana/grafana/v13.3.3/public/app/plugins/panel/table/module.tsx)). A Table with a column per day would need an override per day column, and the column names change daily. So it can't be kept as code.
+  - The planned fallback, a thin coverage row under each Service, can't be built: row height is the panel option `rowHeight`, not a per-field setting.
+  - The tooltip findings come from Grafana 13.3.3's source. The spike only saw Single mode in the UI, with query B turned off, so step 6 confirms All mode in the UI.
