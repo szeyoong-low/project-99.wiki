@@ -35,6 +35,8 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
   - **No `@` modifier in a rule.** The backfill evaluates each rule as a range query: `promtool` calls `QueryRange` once per block, with the group's interval as the step ([cmd/promtool/rules.go](https://raw.githubusercontent.com/prometheus/prometheus/main/cmd/promtool/rules.go)). In a range query, `start()` and `end()` "resolve to the start and end of the range query respectively and remain the same for all steps" ([Querying basics: @ modifier](https://prometheus.io/docs/prometheus/latest/querying/basics/)).
     - So the spiked `@ end()` inside the subquery would take "today" from the end of each backfill block. A block that crosses London midnight would get the wrong day, silently.
     - Live evaluation and `promtool test rules` both run instant queries, where `end()` is the evaluation time, so the tests pass either way.
+    - A backfill of GMT days passes too. Each block is 2 hours by default, aligned to even UTC hours (`importRule` in [cmd/promtool/rules.go](https://raw.githubusercontent.com/prometheus/prometheus/main/cmd/promtool/rules.go), `getCompatibleBlockDuration` in [cmd/promtool/backfill.go](https://raw.githubusercontent.com/prometheus/prometheus/main/cmd/promtool/backfill.go)). So a block crosses London midnight only at 23:00 UTC on a BST day, and only that hour goes wrong.
+    - Raw data starts in December, so no test of real data can see this until summer. Instead, `scripts/check-config.sh` fails if a rule expression uses `@` (step 4).
     - Instead, each minute gets its day from its own stored day start, and "today" comes from the day start at the evaluation time:
       - inside the "day so far" subquery, each minute takes a `day` label: `* on() group_left(day) count_values("day", <London date from the day start>)`;
       - sum per `service` and `day`;
@@ -116,6 +118,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
    - For each day since 17 Dec, check each bar against a direct `/api/v1/query` count over that London day.
    - Export it with `scripts/export-dashboards.sh`. The round trip stays green.
 4. **The other three rules, one behaviour per red–green cycle** (D3, D5). Each test group asserts all four rules at once, so every rule's use of the day start is checked at the boundaries.
+   - First, guard against `@` (D2): `scripts/check-config.sh` fails if a rule file uses `@` outside a comment. The rule files' comments mention `@`, so comment lines are skipped. Watch it go red once with `@ end()` added to `count`.
    - `sum` and `mean`:
      - a day of passing Probes gives a `mean` of 1;
      - a mix of passes and failures gives the expected share;
@@ -141,7 +144,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
 7. **Backfill script** (D6).
    - *Red:* `scripts/run-tests.sh` runs the script after the stack starts. Then Bats tests assert that:
      - each rule has a sample from before the rules were deployed;
-     - a backfilled day's last `count` matches a direct `/api/v1/query` count over that London day. This catches a rule that only works as an instant query (D2).
+     - a backfilled day's last `count` matches a direct `/api/v1/query` count over that London day. This catches a rule that's wrong on GMT days, but not `@` in a rule, which the step 4 guard catches (D2).
    - Write `scripts/backfill-rules.sh`. For `london-time.yml`, then `london-day.yml`, it:
      - reads the first raw `probe_success` sample and the earliest sample of the file's rules from the API;
      - skips the file if nothing is missing;
@@ -173,3 +176,6 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
 - **20 Dec 2026, step 2: the clock-change `count` tests start their Probes an hour before the day.**
   - Breaking the UK rule with the wrong Sunday (a week early) turned only `london-time` red. That mutant gives the right day starts on the real change days, and the `count` tests had no Probes from before the day, so nothing checked that they're left out.
   - With the earlier Probes, the mutant used was "the clocks change at 00:00, not 01:00", and it turned both test files red.
+- **20 Dec 2026, reviewing step 2: a guard against `@` in rules** (D2, steps 4 and 7).
+  - The backfill's range queries are 2 hours long, aligned to even UTC hours, so `end()` is the end of each 2-hour block. On GMT days no block crosses London midnight, so an `@ end()` rule would backfill correctly. It would only go wrong from 23:00 to 23:59 London time on BST days.
+  - Step 7's check against a direct count only sees the GMT days since 17 Dec, so it can't catch this. A check in `scripts/check-config.sh` can, whatever the season.
