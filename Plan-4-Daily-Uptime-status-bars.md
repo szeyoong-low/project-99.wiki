@@ -148,9 +148,9 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
    - Try the dashboard's **Graph tooltip** set to *Shared tooltip*. Hovering a day here then shows that day in the other daily panels too: Downtime (#5) and Response time (#7).
    - The panel text says the colours aren't an SLO, and that figures are partial until monitoring runs 24/7.
    - Export it. The round trip stays green.
-7. **Backfill script** (D6).
+7. ✅ ~~**Backfill script**~~ (D6).
    - *Red:* `scripts/run-tests.sh` runs the script after the stack starts. Then Bats tests assert that:
-     - each rule's earliest sample is no later than the first raw `probe_success` sample, plus a minute. It compares the data with itself, so it needs no deployment time and holds on any machine;
+     - each rule's earliest sample is no later than the first raw `probe_success` sample, plus five minutes. It compares the data with itself, so it needs no deployment time and holds on any machine. The slack is there because the `london-day` rules first write up to two minutes after the first Probe, and the earliest sample is read from a `[90d:1m]` subquery, accurate to a minute. A rule that wasn't backfilled is days out;
      - the first whole London day of raw data has a last `count` that matches a direct `/api/v1/query` count over that day. If there's no whole day yet, the test skips. This catches a rule that's wrong on GMT days, but not `@` in a rule, which the step 4 guard catches (D2).
      - **Limit:** both only test the backfill on the first run on a machine whose raw data predates the rules. On a fresh clone, the rules start with the raw data, so both pass with nothing backfilled. Once the blocks are written, both pass whether the script still works or not. A throwaway Prometheus seeded with older synthetic Probes would test it on every run, but isn't worth it unless the backfill proves fragile.
    - Write `scripts/backfill-rules.sh`. For `london-time.yml`, then `london-day.yml`, it:
@@ -161,6 +161,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
      - after `london-time.yml`, polls the API until the backfilled samples can be queried, with a timeout.
    - Check that a second run writes no blocks.
    - Record how long the backfilled samples took to become queryable. The expectation is within a minute (D6).
+     - Results: It ran within a minute, though I forgot to record down the output.
 8. **Docs.**
    - Write ADR-0005 on the series shape, names, `day` label, the day-start rule, no `@` in rules, the two-step backfill, and renaming plus backfill for changed rules (D1, D2, D3, D6).
    - Add a **Day** entry to the Glossary: a calendar day in London time, 23 to 25 hours long.
