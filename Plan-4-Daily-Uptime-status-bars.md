@@ -69,7 +69,7 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
     ```
 
     `@ end()` pins the right-hand side to the end of the dashboard's range, so it gives one series per Service at every step, for one hour's worth of samples.
-  - ~~**Open risk:** coverage in the same tooltip as Uptime.~~ Settled in step 5: a second query reads `coverage_ratio`, hidden from the boxes, and the tooltip is in "All" mode. Coverage gets its own tooltip lines, not a place beside each Uptime.
+  - ~~**Open risk:** coverage in the same tooltip as Uptime.~~ It can't be done: a field hidden from the boxes drops out of the tooltip too (see Deviations, step 6). Coverage moves to its own Stat panel, showing the lowest daily coverage, in [#11](https://github.com/szeyoong-low/project-99/issues/11). The Uptime panel's tooltip stays in "Single" mode.
 - **D5. Coverage:** minutes of the London day so far with at least one Probe ÷ minutes of the London day so far.
   - A full day is 100% on 23-, 24- and 25-hour days, and today's bar isn't understated.
   - It stays within 0 to 100% despite scrape drift. On the WSL2 laptop, scrapes come every 56 to 59 s.
@@ -133,7 +133,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
 5. ✅ ~~**Spike: coverage in the Uptime tooltip**~~ (D4's open risk).
    - ~~Try hiding the coverage series from the boxes but keeping it in the tooltip.~~
    - ~~If that can't be done, take the fallback: a thin coverage row under each Service.~~
-   - **Result:** coverage goes in the tooltip, on its own lines, in "All" mode. See Deviations.
+   - **Result:** ~~coverage goes in the tooltip, on its own lines, in "All" mode.~~ Overturned in step 6: hidden fields never reach the tooltip. See Deviations.
      - Query B reads `coverage_ratio` with the D2 read query. The override "Fields returned by query B" → **Hide in area** (`custom.hideFrom.viz`) hides its rows. Don't use the query's eye icon (`"hidden": true`): it stops the query from running, so its data never reaches the tooltip.
      - In "Single" mode the tooltip shows only the hovered box's value.
      - In "All" mode it shows every field at the hovered day, including those hidden with Hide in area. With three Services, that's six lines.
@@ -141,9 +141,9 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
    - Switch the panel to `mean`.
    - Thresholds give the ticket's colours.
    - The −1 fill plus a value mapping gives grey "No data". Check it on the overnight gaps since 17 Dec.
-   - Coverage goes in the tooltip, as settled in step 5: query B, Hide in area, and the tooltip in "All" mode. Check in the UI that hidden coverage shows in the tooltip, as the source says. Type B's expression with plain newlines, not `\r\n`.
+   - ~~Coverage goes in the tooltip, as settled in step 5.~~ Coverage moves to [#11](https://github.com/szeyoong-low/project-99/issues/11). The panel has only query A, and the tooltip stays in "Single" mode.
    - Try the dashboard's **Graph tooltip** set to *Shared tooltip*. Hovering a day here then shows that day in the other daily panels too: Downtime (#5) and Response time (#7).
-   - The panel text says the colours aren't an SLO, that figures are partial until monitoring runs 24/7, and what coverage means.
+   - The panel text says the colours aren't an SLO, and that figures are partial until monitoring runs 24/7.
    - Export it. The round trip stays green.
 7. **Backfill script** (D6).
    - *Red:* `scripts/run-tests.sh` runs the script after the stack starts. Then Bats tests assert that:
@@ -161,7 +161,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
    - Write ADR-0005 on the series shape, names, `day` label, the day-start rule, no `@` in rules, the two-step backfill, and renaming plus backfill for changed rules (D1, D2, D3, D6).
    - Add a **Day** entry to the Glossary: a calendar day in London time, 23 to 25 hours long.
    - `CONTRIBUTING.md`: where rules and rule tests live, and when to run the backfill script.
-   - Comment on #4 about the D5 deviation.
+   - Comment on #4 about the D5 deviation, and that its "coverage in each tooltip" criterion moves to #11.
 9. **Review, then close out.**
    - Run the full suite and the code review.
    - Bump the wiki submodule pointer.
@@ -202,3 +202,10 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
   - "Tooltip from field", which renders another field in a cell's tooltip, exists only in the Table panel ([`table/module.tsx`](https://raw.githubusercontent.com/grafana/grafana/v13.3.3/public/app/plugins/panel/table/module.tsx)). A Table with a column per day would need an override per day column, and the column names change daily. So it can't be kept as code.
   - The planned fallback, a thin coverage row under each Service, can't be built: row height is the panel option `rowHeight`, not a per-field setting.
   - The tooltip findings come from Grafana 13.3.3's source. The spike only saw Single mode in the UI, with query B turned off, so step 6 confirms All mode in the UI.
+- **20 Dec 2026, step 6: hidden coverage never reaches the tooltip, so it moves to its own ticket** (D4, steps 5, 6 and 8).
+  - In the UI, "All" mode showed no coverage lines. Step 5 read only the tooltip's filter, which lets `hideFrom.viz` fields through. It missed where each line's hovered value comes from (Grafana 13.3.3):
+    - Hide in area sets `show: false` on the series ([`TimelineChart/utils.ts`](https://raw.githubusercontent.com/grafana/grafana/v13.3.3/public/app/core/components/TimelineChart/utils.ts)), so uPlot never draws it.
+    - The timeline records a hover rectangle only for boxes it draws, and takes each row's hovered value from those rectangles: the cursor's `dataIdx` hook in [`timeline.ts`](https://raw.githubusercontent.com/grafana/grafana/v13.3.3/public/app/core/components/TimelineChart/timeline.ts). A hidden row's hovered value is `null`.
+    - `getFieldDisplayItems` leaves out any field whose hovered value is `null` (`// omit non-hovered` in [`VizTooltip/utils.ts`](https://raw.githubusercontent.com/grafana/grafana/v13.3.3/packages/grafana-ui/src/components/VizTooltip/utils.ts)).
+  - Also found: the tooltip's sort order sorts by value. "None" keeps the order the fields arrive in.
+  - Coverage becomes a Stat panel showing the lowest daily coverage across all Services and days, in [#11](https://github.com/szeyoong-low/project-99/issues/11). This panel drops query B and its override, and its tooltip goes back to "Single" mode.
