@@ -25,7 +25,7 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
     sum by (service) (
       last_over_time(<rule>[1d] offset -1d)
       and on(day)
-      count_values("day", year(vector(time())) * 10000 + month(vector(time())) * 100 + day_of_month(vector(time())))
+      count_values("day", year() * 10000 + month() * 100 + day_of_month())
     )
     ```
 
@@ -113,7 +113,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
      - a Probe at exactly London midnight counts towards the new day;
      - at 12:00 GMT the count is 721, and at 13:00 BST it's 781 (a partial day).
    - Break the UK rule once (for example, the wrong Sunday) and watch both test files go red.
-3. **Tracer bullet: a bare Status history panel reading `count`** (D2).
+3. ✅ ~~**Tracer bullet: a bare Status history panel reading `count`**~~ (D2).
    - Build it in the UI with the D2 read query, a `1d` step and "Last 90 days".
    - For each day since 17 Dec, check each bar against a direct `/api/v1/query` count over that London day.
    - Export it with `scripts/export-dashboards.sh`. The round trip stays green.
