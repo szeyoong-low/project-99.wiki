@@ -62,7 +62,7 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
 Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rules/`. Their tests live in `test/prometheus/`.
 
 0. ✅ ~~**Spike the PromQL.**~~ The facts are in D1 and D2: the offset at both 2026 clock changes, the "day so far" count, `count_values` turning a value into a label, `@` with no feature flag, and the read query on both seasons and clock-change days.
-1. **Rule harness, red.**
+1. ✅ ~~**Rule harness, red.**~~
    - Add `rule_files: [rules/*.yml]` to `src/prometheus/prometheus.yml`.
    - Create `src/prometheus/rules/london-day.yml` with one empty group, `london-day`, with `interval: 1m`.
    - Extend `scripts/check-config.sh`:
