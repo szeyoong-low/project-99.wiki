@@ -65,10 +65,13 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
     ```promql
     <the D2 read query>
     or on(service)
-    (group by (service) (last_over_time(probe_success[1h] @ end())) * 0 - 1)
+    (group by (service) (present_over_time(probe_success[1d] offset -1d @ end())) * 0 - 1)
     ```
 
-    `@ end()` pins the right-hand side to the end of the dashboard's range, so it gives one series per Service at every step, for one hour's worth of samples.
+    - The right-hand side lists the Services, one series each, with the same labels as the left so the −1 lands in the same row. Its value and `day` label don't matter.
+    - `@ end()` gives it the same answer at every step. Grafana rounds a range query's end down to a multiple of the step, so with a `1d` step, `end()` is the UTC midnight at or before the dashboard's end, not now.
+    - So the window looks forward from that midnight, like the read query: it's today so far. Any Probe since 00:00 UTC is enough.
+    - If nothing has been probed since 00:00 UTC, the fill is empty and No data days show as gaps until the first Probe.
   - ~~**Open risk:** coverage in the same tooltip as Uptime.~~ It can't be done: a field hidden from the boxes drops out of the tooltip too (see Deviations, step 6). Coverage moves to its own Stat panel, showing the lowest daily coverage, in [#11](https://github.com/szeyoong-low/project-99/issues/11). The Uptime panel's tooltip stays in "Single" mode.
 - **D5. Coverage:** minutes of the London day so far with at least one Probe ÷ minutes of the London day so far.
   - A full day is 100% on 23-, 24- and 25-hour days, and today's bar isn't understated.
@@ -209,3 +212,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
     - `getFieldDisplayItems` leaves out any field whose hovered value is `null` (`// omit non-hovered` in [`VizTooltip/utils.ts`](https://raw.githubusercontent.com/grafana/grafana/v13.3.3/packages/grafana-ui/src/components/VizTooltip/utils.ts)).
   - Also found: the tooltip's sort order sorts by value. "None" keeps the order the fields arrive in.
   - Coverage becomes a Stat panel showing the lowest daily coverage across all Services and days, in [#11](https://github.com/szeyoong-low/project-99/issues/11). This panel drops query B and its override, and its tooltip goes back to "Single" mode.
+- **20 Dec 2026, step 6: the No data fill read the hour before the last UTC midnight** (D4).
+  - With "Last 90 days" no grey boxes showed, but with "Previous week" they did.
+  - Grafana rounds a range query's end down to a multiple of the step. Through Grafana's API, the last step of "Last 90 days" was 00:00 UTC on 20 Dec, not now. So `[1h] @ end()` read 23:00 to 00:00 UTC on 19 Dec, when the laptop was off. "Previous week" ends on 19 Dec, so its `end()` was 00:00 UTC on 19 Dec, and the hour before that had Probes.
+  - The fill now reads forward from `end()`, like the read query: `present_over_time(probe_success[1d] offset -1d @ end())`, which is today so far. Through Grafana's API, it gives all three Services at all 91 steps of "Last 90 days".
