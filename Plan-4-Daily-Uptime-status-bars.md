@@ -140,7 +140,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
      - Query B reads `coverage_ratio` with the D2 read query. The override "Fields returned by query B" → **Hide in area** (`custom.hideFrom.viz`) hides its rows. Don't use the query's eye icon (`"hidden": true`): it stops the query from running, so its data never reaches the tooltip.
      - In "Single" mode the tooltip shows only the hovered box's value.
      - In "All" mode it shows every field at the hovered day, including those hidden with Hide in area. With three Services, that's six lines.
-6. **Panel polish** (D4).
+6. ✅ ~~**Panel polish**~~ (D4).
    - Switch the panel to `mean`.
    - Thresholds give the ticket's colours.
    - The −1 fill plus a value mapping gives grey "No data". Check it on the overnight gaps since 17 Dec.
@@ -150,8 +150,9 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
    - Export it. The round trip stays green.
 7. **Backfill script** (D6).
    - *Red:* `scripts/run-tests.sh` runs the script after the stack starts. Then Bats tests assert that:
-     - each rule has a sample from before the rules were deployed;
-     - a backfilled day's last `count` matches a direct `/api/v1/query` count over that London day. This catches a rule that's wrong on GMT days, but not `@` in a rule, which the step 4 guard catches (D2).
+     - each rule's earliest sample is no later than the first raw `probe_success` sample, plus a minute. It compares the data with itself, so it needs no deployment time and holds on any machine;
+     - the first whole London day of raw data has a last `count` that matches a direct `/api/v1/query` count over that day. If there's no whole day yet, the test skips. This catches a rule that's wrong on GMT days, but not `@` in a rule, which the step 4 guard catches (D2).
+     - **Limit:** both only test the backfill on the first run on a machine whose raw data predates the rules. On a fresh clone, the rules start with the raw data, so both pass with nothing backfilled. Once the blocks are written, both pass whether the script still works or not. A throwaway Prometheus seeded with older synthetic Probes would test it on every run, but isn't worth it unless the backfill proves fragile.
    - Write `scripts/backfill-rules.sh`. For `london-time.yml`, then `london-day.yml`, it:
      - reads the first raw `probe_success` sample and the earliest sample of the file's rules from the API;
      - skips the file if nothing is missing;
@@ -216,3 +217,6 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
   - With "Last 90 days" no grey boxes showed, but with "Previous week" they did.
   - Grafana rounds a range query's end down to a multiple of the step. Through Grafana's API, the last step of "Last 90 days" was 00:00 UTC on 20 Dec, not now. So `[1h] @ end()` read 23:00 to 00:00 UTC on 19 Dec, when the laptop was off. "Previous week" ends on 19 Dec, so its `end()` was 00:00 UTC on 19 Dec, and the hour before that had Probes.
   - The fill now reads forward from `end()`, like the read query: `present_over_time(probe_success[1d] offset -1d @ end())`, which is today so far. Through Grafana's API, it gives all three Services at all 91 steps of "Last 90 days".
+- **20 Dec 2026, before step 7: the backfill tests compare rule data with raw data** (step 7).
+  - "A sample from before the rules were deployed" only worked because of this laptop's history: the rules were first loaded at 12:23 UTC on 20 Dec, and raw data goes back to 17 Dec. On a fresh clone there's no such sample.
+  - The tests now compare each rule's earliest sample with the first raw Probe, and check the first whole London day of raw data. They hold on any machine, but only test the backfill on its first run where raw data predates the rules (step 7 has the limit).
