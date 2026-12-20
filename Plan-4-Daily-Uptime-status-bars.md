@@ -19,17 +19,18 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
     - The date doesn't say when the day began. The length of the day so far could then only come from counting minutes that have a stored date. But a rule stores nothing while the laptop is off, so the gaps would drop out of coverage's denominator, and coverage would read about 100% whatever happened.
     - The offset gives London's clock time, and on the clock-change days clock time isn't elapsed time. At 23:59 on 25 October the clock shows 1,439 minutes, but 1,499 have passed.
 - **D2. Series shape:** a running "London day so far" value, evaluated every minute, with a `day` label holding the London date. Each London day is its own series. See ADR-0005.
-  - Grafana reads one value per London day on its UTC-midnight `1d` steps. For each step it takes the last sample in the following 24 hours, keeping only the series whose `day` matches the step's date:
+  - Grafana reads one value per London day on its UTC-midnight `1d` steps. For each step it takes the last sample in the following 24 hours and 1 minute, keeping only the series whose `day` matches the step's date:
 
     ```promql
     sum by (service) (
-      last_over_time(<rule>[1d] offset -1d)
+      last_over_time(<rule>[1d1m] offset -1d1m)
       and on(day)
       count_values("day", year() * 10000 + month() * 100 + day_of_month())
     )
     ```
 
   - It works because UTC midnight on date X always falls inside London day X.
+  - The extra minute is there because a day's last value is written in the first minute of the next London day, which on a GMT day is after the next UTC midnight.
   - Without `and on(day)`, the next day's first minute (in GMT) or first hour (in BST) is added in.
   - Today's bar fills in as the day goes on. A missed midnight loses nothing.
   - **No `@` modifier in a rule.** The backfill evaluates each rule as a range query: `promtool` calls `QueryRange` once per block, with the group's interval as the step ([cmd/promtool/rules.go](https://raw.githubusercontent.com/prometheus/prometheus/main/cmd/promtool/rules.go)). In a range query, `start()` and `end()` "resolve to the start and end of the range query respectively and remain the same for all steps" ([Querying basics: @ modifier](https://prometheus.io/docs/prometheus/latest/querying/basics/)).
@@ -37,10 +38,12 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
     - Live evaluation and `promtool test rules` both run instant queries, where `end()` is the evaluation time, so the tests pass either way.
     - A backfill of GMT days passes too. Each block is 2 hours by default, aligned to even UTC hours (`importRule` in [cmd/promtool/rules.go](https://raw.githubusercontent.com/prometheus/prometheus/main/cmd/promtool/rules.go), `getCompatibleBlockDuration` in [cmd/promtool/backfill.go](https://raw.githubusercontent.com/prometheus/prometheus/main/cmd/promtool/backfill.go)). So a block crosses London midnight only at 23:00 UTC on a BST day, and only that hour goes wrong.
     - Raw data starts in December, so no test of real data can see this until summer. Instead, `scripts/check-config.sh` fails if a rule expression uses `@` (step 4).
-    - Instead, each minute gets its day from its own stored day start, and "today" comes from the day start at the evaluation time:
-      - inside the "day so far" subquery, each minute takes a `day` label: `* on() group_left(day) count_values("day", <London date from the day start>)`;
+    - Instead, each minute gets its day from its own stored day start, and "today" is the day of the latest whole minute:
+      - the subquery splits time into minutes (m − 1, m], on whole minutes. Each minute takes a `day` label from the day start stored just before it ends: `* on() group_left(day) count_values("day", <London date from london:day_start_timestamp_seconds offset 1ms>)`;
       - sum per `service` and `day`;
-      - keep only today's series with `and on(day) count_values("day", <the same, at the top level>)`.
+      - keep only today's series with `and on(day) last_over_time(count_values("day", <the same>)[1m:1m])`. That subquery has one step: the latest whole minute.
+    - So a Probe counts towards the London day it ran in, and one at exactly 00:00:00 counts towards the day that's ending. A day's last value is written in the first minute of the next day.
+    - **Why not the latest stored day start:** live, each rule group runs at its own second within the minute (`london-time` at about :06, `london-day` at about :15), but subquery steps fall on whole minutes. At the step for London midnight, the latest stored day start is still the old day's, while at the top level it's already the new day's. So the day's last minute was never written. Reading just before each minute ends, and taking "today" from the latest whole minute, gives the same answer whatever the two groups' seconds, live and in `promtool`.
     - A minute inside a laptop gap has no stored day start, but it has no Probes either, so nothing is lost.
 - **D3. What's stored, and the names:** counts and Uptime, each its own rule, following `level:metric:operations` ([Recording rules best practices](https://prometheus.io/docs/practices/rules/)). See ADR-0005.
 
@@ -54,7 +57,7 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
   - Labels: `service`, and `day="YYYYMMDD"`, the London date as `count_values` produces it.
   - The counts are kept for weekly and 90-day Uptime ("aggregate up the numerator and denominator separately and then divide"), and for #5 (failed = ran − passed).
   - A day with no Probes has no series at all, so it's No data, not 0%.
-  - These four rules live in `london-day.yml`. They read `london:day_start_timestamp_seconds` (D1) but never each other, because during a backfill "Rules in the same group cannot see the results of previous rules" ([Storage](https://prometheus.io/docs/prometheus/latest/storage/)). So `mean` is `avg_over_time` of `probe_success`, not `sum / count`.
+  - These four rules live in `london-day.yml`. They read `london:day_start_timestamp_seconds` (D1) but never each other, because during a backfill "Rules in the same group cannot see the results of previous rules" ([Storage](https://prometheus.io/docs/prometheus/latest/storage/)). So `mean` divides an inlined copy of `sum` by an inlined copy of `count`, and doesn't read either rule. That way each Probe weighs the same.
 - **D4. Panel:** *Status history* ([docs](https://grafana.com/docs/grafana/latest/panels-visualizations/visualizations/status-history/)): one row per Service, one box per London day, 90 days, `1d` step.
   - Thresholds: green ≥ 99%, amber 90–99%, red < 90%.
   - **No data:** a day with no Probes has no data point, and Status history draws even nulls as gaps. So the panel query fills each missing day with −1, and a value mapping turns −1 into grey "No data":
@@ -70,11 +73,8 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
 - **D5. Coverage:** minutes of the London day so far with at least one Probe ÷ minutes of the London day so far.
   - A full day is 100% on 23-, 24- and 25-hour days, and today's bar isn't understated.
   - It stays within 0 to 100% despite scrape drift. On the WSL2 laptop, scrapes come every 56 to 59 s.
-  - The denominator is (now − day start) ÷ 60, read at the evaluation time (D1), so time when the laptop was off counts against coverage.
-  - **Open risk:** the two counts must agree to the minute, or a fully watched day reads just under 1.
-    - The numerator labels each minute with the stored day start (D2).
-    - Live, the `london-time` and `london-day` groups run at different seconds within the minute, so `london-day` can read a day start that is up to a minute old.
-    - Step 4 simulates this in `promtool` by evaluating `london-day` before `london-time` with `group_eval_order` ([Unit testing rules](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)).
+  - The denominator is (latest whole minute − day start) ÷ 60, read in the same `[1m:1m]` step as "today" (D2). These are exactly the minutes the numerator labels today. It's a function of time, not of stored samples, so time when the laptop was off counts against coverage.
+  - ~~**Open risk:** the two counts must agree to the minute~~ Settled in step 4: they agree whatever seconds the two groups run at. `test/prometheus/london-day-phases.test.yml` checks this with the day start stored before and after `london-day` within the minute.
   - This deviates from the ticket's "/ 1,440", and the deviation is recorded on #4.
 - **D6. History before the rules:** `scripts/backfill-rules.sh`, built on `promtool tsdb create-blocks-from rules` ([Storage: Backfilling for recording rules](https://prometheus.io/docs/prometheus/latest/storage/)).
   - It runs in two steps, because the `london-day` rules read D1's rule, and "rules that refer to other rules being backfilled is not supported":
@@ -117,7 +117,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
    - Build it in the UI with the D2 read query, a `1d` step and "Last 90 days".
    - For each day since 17 Dec, check each bar against a direct `/api/v1/query` count over that London day.
    - Export it with `scripts/export-dashboards.sh`. The round trip stays green.
-4. **The other three rules, one behaviour per red–green cycle** (D3, D5). Each test group asserts all four rules at once, so every rule's use of the day start is checked at the boundaries.
+4. ✅ ~~**The other three rules, one behaviour per red–green cycle**~~ (D3, D5). Each test group asserts all four rules at once, so every rule's use of the day start is checked at the boundaries.
    - First, guard against `@` (D2): `scripts/check-config.sh` fails if a rule file uses `@` outside a comment. The rule files' comments mention `@`, so comment lines are skipped. Watch it go red once with `@ end()` added to `count`.
    - `sum` and `mean`:
      - a day of passing Probes gives a `mean` of 1;
@@ -128,7 +128,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
      - a full 29 March gives 1, and so does a full 25 October;
      - 29 March with one hour of No data gives 1,320 ÷ 1,380;
      - two samples in one minute count as one minute;
-     - a full day still gives 1 with `london-day` evaluated before `london-time` (`group_eval_order` reversed), as can happen live (D5's open risk).
+     - ~~a full day still gives 1 with `london-day` evaluated before `london-time` (`group_eval_order` reversed), as can happen live (D5's open risk).~~ Replaced by the phase tests (see Deviations).
    - Extend the clock-change test groups to cover all four rules.
 5. **Spike: coverage in the Uptime tooltip** (D4's open risk).
    - Try hiding the coverage series from the boxes but keeping it in the tooltip.
@@ -179,3 +179,16 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
 - **20 Dec 2026, reviewing step 2: a guard against `@` in rules** (D2, steps 4 and 7).
   - The backfill's range queries are 2 hours long, aligned to even UTC hours, so `end()` is the end of each 2-hour block. On GMT days no block crosses London midnight, so an `@ end()` rule would backfill correctly. It would only go wrong from 23:00 to 23:59 London time on BST days.
   - Step 7's check against a direct count only sees the GMT days since 17 Dec, so it can't catch this. A check in `scripts/check-config.sh` can, whatever the season.
+- **20 Dec 2026, step 4: each London day lost its last minute live** (D2, D5, step 4; step 3's panel).
+  - Before writing the coverage tests, the existing `count` was run in `promtool` with every Probe and evaluation at :30 past the minute, as live. Each day's last value was 1,439 of 1,440: the day's last minute was never written (D2 has why).
+  - The planned test, `group_eval_order` reversed, can't show this. `promtool` evaluates every group at the same second, so the stored day starts all fall on whole minutes.
+  - The fix, chosen over storing the day start of the next whole minute in `london-time`: each minute takes the day start stored just before it ends (`offset 1ms`), and "today" is the day of the latest whole minute (`[1m:1m]`). `london-time` is unchanged.
+  - Consequences:
+    - a Probe at exactly 00:00:00 counts towards the day that's ending. Live Probes never land on the second;
+    - a day's last value is written just after London midnight, so the panel's read query widens to `[1d1m] offset -1d1m`;
+    - the `london-day` tests now put Probes at :30, plus one on-the-minute test for midnight itself. Partial days read 720 at 12:00:30 GMT and 780 at 13:00:30 BST;
+    - `test/prometheus/london-day-phases.test.yml` loads only `london-day.yml`, and supplies the day start as an input every 15 s. One group stores it before `london-day` runs within the minute, and one after. Dropping `offset 1ms` turns `london-day.test.yml` red. Reading "today" from the latest stored day start, not the latest whole minute, turns only the phase tests red.
+  - No rename or backfill: the rules were deployed at 12:23 UTC on 20 Dec, with no London midnight since. Their values only differ in the minute after midnight.
+- **20 Dec 2026, step 4: `mean` is `sum` ÷ `count`, inlined** (D3).
+  - `avg_over_time` would weight each minute equally, not each Probe, and average the series' averages when a Service has more than one series.
+- **20 Dec 2026, step 4: the rule tests are slow.** `london-day.test.yml` takes about 3 minutes (190 s), because each test group evaluates all four rules at every minute of a day or more, each with a 25-hour subquery. It runs in `scripts/check-config.sh`, and so in the pre-push hook. If that's too slow, the test files could run in parallel containers.
