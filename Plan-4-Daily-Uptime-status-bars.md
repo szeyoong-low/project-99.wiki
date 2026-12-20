@@ -6,7 +6,10 @@ Ticket: [#4](https://github.com/szeyoong-low/project-99/issues/4). It's the risk
 
 - **D1. London day start:** a recording rule of its own, `london:day_start_timestamp_seconds`, holding the UTC time at which the current London day began. That's 00:00 UTC on a GMT day, and 23:00 UTC the day before on a BST day.
   - It lives in its own file and group, `london-time.yml`, so the backfill can run it before the rules that read it (D6).
-  - It encodes the UK rule (BST runs from 01:00 UTC on the last Sunday of March to 01:00 UTC on the last Sunday of October) once, in Prometheus's UTC calendar functions. It evaluates the rule at two moments: at the evaluation time, to find the London date, and at that date's midnight, to find the offset in force then.
+  - It encodes the UK rule (BST runs from 01:00 UTC on the last Sunday of March to 01:00 UTC on the last Sunday of October) once, in Prometheus's UTC calendar functions. It evaluates the rule at two moments, 00:00 UTC today and 00:00 UTC tomorrow:
+    - from 23:00 UTC, if BST is in force at 00:00 UTC tomorrow, the London day began at 23:00 UTC today;
+    - otherwise it began at 00:00 UTC today, or an hour earlier if BST was in force then.
+    - This works because the clocks only change at 01:00 UTC, so the offset at 00:00 UTC holds until 01:00 UTC the next day.
   - It's a pure function of time, so it gives the same answer live, in a test and in a backfill.
   - A comment in the rule file says it encodes the UK rule, and that `zdump -v Europe/London` checks it.
   - The other rules work out what they need from it:
@@ -94,7 +97,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
      - `promtool test rules` on `test/prometheus/*.test.yml`, with `./test/prometheus` mounted into the one-off container.
    - Write one test: a full GMT day of passing Probes gives `service_day:probe_success:count{day="20260114"}` = 1,440 at 23:59 London.
    - Watch it fail, because there's no rule yet.
-2. **The London day start, then `count`, green** (D1, D2).
+2. ✅ ~~**The London day start, then `count`, green**~~ (D1, D2).
    - *Spike first*, in the scratchpad:
      - the day start, from the UK rule evaluated at two moments;
      - the `count` pattern without `@`, with the day start inlined. Run it on the live stack as a range query across a London midnight, and compare each step with an instant query at the same time.
@@ -163,3 +166,10 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
   - Copying the UK rule into all four rules, and into more rules in #5–#7, was too much repetition. So D1 is now one rule, and the backfill runs in two steps.
   - The rule stores the day start. Storing the date would let laptop gaps drop out of coverage's denominator, and storing the offset gives clock time, which isn't elapsed time on clock-change days.
   - Found along the way: the spiked `@ end()` inside the subquery would give wrong data in any backfill, with one step or two, because the backfill runs range queries. D2 now rules out `@` in rules.
+- **20 Dec 2026, step 2: the day start reads the UK rule at today's and tomorrow's 00:00 UTC** (D1).
+  - The plan read it at the evaluation time and again at the London date's midnight. That nests the UK rule inside itself, and PromQL has no `let`, so the expression would grow many times over. The two midnights give the same answer, because the clocks only change at 01:00 UTC.
+  - The spike checked an inlined copy against Python's `zoneinfo` on the live stack: every hour of 2025 to 2031, and every minute of each clock-change weekend. It found no differences.
+  - The `count` spike agreed with an instant query and a direct count of raw samples at every step of range queries across London midnight on 19/20 Dec, with steps on and off the minute.
+- **20 Dec 2026, step 2: the clock-change `count` tests start their Probes an hour before the day.**
+  - Breaking the UK rule with the wrong Sunday (a week early) turned only `london-time` red. That mutant gives the right day starts on the real change days, and the `count` tests had no Probes from before the day, so nothing checked that they're left out.
+  - With the earlier Probes, the mutant used was "the clocks change at 00:00, not 01:00", and it turned both test files red.
