@@ -4,16 +4,20 @@ Welcome to the project-99 wiki!
 
 ### Tech stack
 
-| Function | Tool |
+| Layer | Choice |
 |---|---|
-| Metric scraping, storage, querying | Prometheus |
-| Service probing | Blackbox exporter |
-| Visualisation | Grafana |
-| Containerisation | Docker and Docker Compose |
-| Scripting | Bash, jq |
-| CI | GitHub Actions |
+| Probing | Blackbox Exporter |
+| Metrics and recording rules | Prometheus |
+| Dashboards | Grafana |
+| Reverse proxy and TLS | Caddy, Let's Encrypt |
+| Hosting | Azure (Virtual Machines, Managed Disks, DNS, Key Vault, Run Command) |
+| Infrastructure as code | OpenTofu, cloud-init |
+| Containers | Docker Compose |
+| DevOps | Git, GitHub Actions, Lefthook, Bash, jq |
 | Testing | Bats |
-| Context engineering | Claude skills (creds: Matt Pocock) |
+| Coding agent | Claude Code (Skills: credit to Matt Pocock) |
+
+Reverse proxy, hosting and infrastructure as code arrive with [Plan 13](Plan-13-Host-on-the-cloud).
 
 ### Architecture decision resolutions
 
