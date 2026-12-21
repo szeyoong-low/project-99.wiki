@@ -42,6 +42,20 @@ _Avoid_: availability, health
 The total time a passing Probe takes, from DNS lookup to the last byte, as a student would wait for it.
 _Avoid_: latency, ping time
 
+### Hosting
+
+**Production**:
+The Observability service as Stakeholders see it, running on the Azure host at its public URL. Its Probes are the ones the figures come from.
+_Avoid_: live, prod server, the cloud
+
+**Dev**:
+A copy of the stack on a contributor's machine, for changing and testing the service. Its Probes identify themselves as `project-99-dev`, and its figures aren't published.
+_Avoid_: local, the laptop
+
+**Handover**:
+Moving the Observability service, its history, and everything held in the project author's name into CSG's ownership.
+_Avoid_: transfer, migration
+
 ### Incident management
 
 **Incident**:

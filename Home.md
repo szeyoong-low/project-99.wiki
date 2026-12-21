@@ -26,6 +26,9 @@ Reverse proxy, hosting and infrastructure as code arrive with [Plan 13](Plan-13-
 - [ADR-0003: Prometheus data lives in a named Docker volume, kept for 90 days](ADR-0003-Prometheus-data-in-a-named-volume)
 - [ADR-0004: Dashboards are v2 resource JSON files, loaded by file provisioning](ADR-0004-Dashboards-as-v2-resource-JSON)
 - [ADR-0005: Daily figures are recorded as one series per London day, from a stored day start](ADR-0005-Daily-series-per-London-day)
+- [ADR-0006: The Observability service runs on one Azure B2pts v2 VM, with its data on a separate managed disk](ADR-0006-Azure-VM-and-data-disk)
+- [ADR-0007: The host is provisioned with OpenTofu and cloud-init, and deployed by managed Run Command from GitHub Actions](ADR-0007-OpenTofu-and-Run-Command)
+- [ADR-0008: The public interface is one HTTPS front door, Caddy, with anonymous read and admin-only write](ADR-0008-Public-interface-behind-Caddy)
 
 ### Plans
 

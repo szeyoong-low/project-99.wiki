@@ -165,12 +165,13 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - Leave the laptop's `prometheus-data` volume as it is.
    - Restore the latest data-disk snapshot to a new disk, attach it to the VM at LUN 1, and start a throwaway Prometheus on a copy of it. Check that it replays the WAL and serves the same `service_day:probe_success:count` as production for yesterday. Detach and delete it.
    - Find out from the docs whether a disk restore can cross subscriptions, for the handover. If not, write down what to do instead.
+     - Answered in step 8: Disk Backup can restore to another subscription, but not to another tenant ([support matrix](https://learn.microsoft.com/en-us/azure/backup/disk-backup-support-matrix)). The procedure, and the cross-tenant fallback, will go on the Handover page (step 8). Check its commands while doing this step.
 7. **Polish what Stakeholders see.**
    - The Probes dashboard is Grafana's home, so the bare URL opens it.
    - The dashboard says "Probing from Azure UK South since 〈first deploy date〉".
    - If Plan 4's open issue (the dashboard saved with "Last 6 hours") is still open, fix it now.
    - The filtering test: open the URL from the college network, and email it from my Imperial account (D5).
-   - README: the public URL. CONTRIBUTING: deploying, the bootstrap, seeding the vault, the emergency admin path, and the resize trigger.
+   - README: the public URL. CONTRIBUTING: deploying, the emergency admin path, and the resize trigger. The bootstrap and seeding the vault go on the Handover page (step 8, see Deviations).
 8. **Docs.**
    - **ADR-0006: Azure, one B2pts v2 VM and a data disk** (D1, D2, D7): why Azure, the costs, my subscription until handover and its deadline, the resize trigger, snapshots, and starting fresh.
    - **Amend ADR-0003:** in production, Prometheus data is a strict bind mount on the data disk.
@@ -178,10 +179,16 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - **ADR-0008: The public interface** (D4, D5): Caddy as the only door, the paths, the query limits, anonymous Viewer, the stopgap domain and TLS.
    - A **Handover** wiki page listing what's in my name: the subscription and its deadline, the domain and its expiry date, who pays, the bootstrap, and the restore procedure.
    - Glossary entries if needed (for example, *Production*).
-   - Comment on #13: the domain deviation, and the export logging in as admin.
+   - ~~Comment on #13: the domain deviation, and the export logging in as admin.~~ Recorded under Deviations instead.
 9. **Review, then close out.**
    - Run the full suite and the code review.
    - Bump the wiki submodule pointer.
    - Record any deviations here.
 
 ## Deviations
+
+- **21 Dec 2026, step 8: deviations from #13 go here, not in a comment on the ticket** (step 8).
+  - **A domain name after all** (D5). #13 said no domain name was needed. A bare IP shows "Not secure" to every Stakeholder, and nobody can remember it, so `doc-status.online` is bought for one year as a stopgap, with TLS from Caddy. It isn't renewed: the college domain (#19) replaces it before it expires on 21 Dec 2027. See [ADR-0008](ADR-0008-Public-interface-behind-Caddy).
+  - **The dashboard export logs in as `admin`** (D4, step 1). Grafana is no longer anonymous Editor, and it keeps no volume, so a service-account token made in the UI wouldn't survive a recreate. The export script reads the same admin password file as Grafana.
+- **21 Dec 2026, step 8: Production's setup and restore will live on the Handover page, not in CONTRIBUTING** (steps 3, 6 and 7).
+  - The bootstrap, seeding the vault, the first `apply`, delegating the domain and the restore procedure are done once per subscription, or at the handover. They sit with the rest of the handover, so CSG finds them in one place. CONTRIBUTING keeps the day-to-day work: deploying, the emergency admin path and the resize trigger (step 7).

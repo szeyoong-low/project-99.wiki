@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR-0006 for Production
 ---
 
 # Prometheus data lives in a named Docker volume, kept for 90 days
@@ -18,3 +18,19 @@ Losing stored Probe results can't be undone, and moving them later takes a migra
 - Compose names a project after the directory that holds the Compose file unless told otherwise ([Specify a project name](https://docs.docker.com/compose/how-tos/project-name/)), and the volume is created as `<project>_prometheus-data`. Without the fixed `name: project-99`, a clone into another directory would silently start an empty volume.
 - `docker compose down -v` deletes the volume and all history. The setup steps in `CONTRIBUTING.md` warn about it.
 - The volume is on the host's local disk. Prometheus's local storage is "not clustered or replicated", and NFS is not supported ([storage](https://prometheus.io/docs/prometheus/latest/storage/)). Backups are snapshots, which are not set up yet. This matches the consequences in [ADR-0001](ADR-0001-Prometheus-blackbox-and-grafana).
+
+## Amendment: Production (Plan 13)
+
+In Production, Prometheus's data is a **strict bind mount** of `/data/prometheus`, on a separate managed data disk mounted at `/data` ([ADR-0006](ADR-0006-Azure-VM-and-data-disk)). The named volume stays in dev and CI. `compose.production.yaml` overrides the mount, with `create_host_path: false` ([Compose spec](https://docs.docker.com/reference/compose-file/container-spec/)).
+
+This reverses the rejection of a bind mount above, for Production only. The two reasons for the rejection no longer hold there:
+
+- The host does need the files: they must live on a disk that outlives the VM, which Docker's data root on the OS disk doesn't. Azure Disk Backup snapshots that disk.
+- The ownership is fixed once, by cloud-init, which creates `/data/prometheus` owned by the image's UID ([ADR-0007](ADR-0007-OpenTofu-and-Run-Command)).
+
+What it changes:
+
+- If the data disk isn't mounted, `docker compose up` fails loudly, instead of Prometheus starting with an empty database on the OS disk.
+- `docker compose down -v` can't delete Production's history, because a bind mount isn't a volume. The warning still holds on the laptop.
+- Backups are now set up in Production: daily incremental snapshots of the data disk.
+- Retention is still 90 days.
