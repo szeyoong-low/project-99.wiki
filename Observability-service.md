@@ -152,6 +152,8 @@ Later, I will deploy it on the cloud, outside the department network. Factors to
 
 - Integrating with Imperial College Microsoft SSO
 
+- College domain name
+
 ## References
 
 - [Introduction to the Prometheus Monitoring System | Key Concepts and Features](https://youtu.be/STVMGrYIlfg?si=NWw5GCJbIOshZe4U)
