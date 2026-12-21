@@ -29,7 +29,7 @@ What the Observability service costs to run, as planned in [Plan 13](Plan-13-Hos
 
 | Provider | Item | When | Cost | Notes |
 |---|---|---|---|---|
-| Registrar *(to fill in)* | `doc-status.online` domain, one year | Once, at purchase | *To fill in* | Not renewed: the college domain (#19) replaces it before it expires. Put the expiry date under *Renewals and deadlines* |
+| Spaceship | `doc-status.online` domain, one year | Once, at purchase | $1.18 | Not renewed: the college domain (#19) replaces it before it expires. Put the expiry date under *Renewals and deadlines* |
 | Azure | Free 12 months for the VM and disks | Ends 12 months after the account is created | — | After that, the VM and disks are billed at pay-as-you-go rates (above) |
 
 ## Proactive monitoring
@@ -38,6 +38,10 @@ What the Observability service costs to run, as planned in [Plan 13](Plan-13-Hos
 
 ## Renewals and deadlines
 
-- Azure free 12 months: *to fill in* (account creation date + 12 months)
+- Azure free 12 months: 21 Dec 2027 (account creation date + 12 months)
 - Azure for Students: renews yearly while I'm a student. The handover must happen before it ends
-- `doc-status.online` expiry: *to fill in*. Move to the college domain before this date
+- `doc-status.online` expiry: 21 Dec 2027. Move to the college domain before this date
+
+## Notes
+
+- The Azure account is under my Imperial email ([syl125@ic.ac.uk](mailto:syl125@ic.ac.uk)).

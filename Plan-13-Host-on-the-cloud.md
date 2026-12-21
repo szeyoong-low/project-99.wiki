@@ -98,7 +98,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
 
 > **Reminder (D2): watch memory closely in Azure Monitor** from the first deploy (step 4). Check available memory and container restarts, and resize to B2pls v2 at the first OOM kill. Expect it to be very tight on 1 GiB.
 
-0. **One-off human set-up.**
+0. ~~✅**One-off human set-up.**~~
    - Sign up for Azure (for Students, if its terms check out). Record which account and email.
    - Buy `doc-status.online` for one year. Note its expiry date.
 1. **Lock down Grafana locally, red then green** (D4).
