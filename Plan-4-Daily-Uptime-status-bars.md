@@ -234,5 +234,6 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
     - The timestamps match only if `promtool` reads the rule file from the same path as Prometheus, `/etc/prometheus/rules/`, because each group's second within the minute comes from a hash of its name and file path.
   - Rejected along the way: cutting single rules out of a file to backfill them alone, and a convention of one rule file per deployment. Both were more than the problem needs once duplicates proved harmless.
   - The 20 Dec hole was filled on the live stack with the script's `promtool` command over 12:00 to 17:00 UTC. Every rule now has a sample a minute, apart from the laptop gap from 12:59 to 13:31.
-  - Still open: the script checks only where each rule's samples begin, so a backfill that dies partway can leave a hole that a re-run skips.
+  - The script checks only where each rule's samples begin, so a backfill that dies partway can leave a hole that a re-run skips. Its header says how to fill one by hand, the way the 20 Dec hole was filled.
+  - The script now backfills `london-time.yml`, then every other rule file, so new rule files in #5 to #7 need no change to it.
   - The first-whole-day Bats test took the day after (first Probe + 30 hours), not the day after the first Probe's day. When the first Probe came after 18:00, it skipped a day. It now starts from the first Probe's day start.
