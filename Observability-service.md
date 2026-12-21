@@ -108,19 +108,19 @@ Grafana is a server app. It takes Prometheus as a [data source](https://grafana.
 
 - One integration test that starts Docker Compose and confirms Prometheus has a `probe_success` series for each Service.
 
-## Orchestration of components
+## Deployment
 
 For the demo, I will start with a locally hosted container cluster orchestrated by Docker Compose. I will ignore the implications of running it from my machine for now and mark gaps when my machine is offline as "no data".
+
+Then, I will deploy it on the cloud, outside the department network, with a virtual machine and persistent disc.
 
 ## Out of scope for now
 
 - Alerting service
 
-- Dashboard becomes public, PromQL interface requires authentication. (All on localhost for now.)
+- Dashboard becomes public, PromQL interface requires authentication.
 
 - Annotate events with CSG notices and tickets.
-
-- Cloud deployment outside of department network with EC2.
 
 - Cover more important access points
 
@@ -136,9 +136,7 @@ For the demo, I will start with a locally hosted container cluster orchestrated 
  
     - [Available metrics](https://docs.gitlab.com/administration/monitoring/prometheus/gitlab_metrics/).
 
-- [GitLab's built-in Grafana integration](https://docs.gitlab.com/administration/monitoring/performance/grafana_configuration/): less preferable as I would like to consolidate all metrics under a single Prometheus instance for easy querying and integration with Grafana.
-
-- DNS, TLS certificate validity
+    - [GitLab's built-in Grafana integration](https://docs.gitlab.com/administration/monitoring/performance/grafana_configuration/): less preferable as I would like to consolidate all metrics under a single Prometheus instance for easy querying and integration with Grafana.
 
 ## References
 
