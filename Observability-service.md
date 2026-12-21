@@ -126,7 +126,7 @@ Later, I will deploy it on the cloud, outside the department network. Factors to
 
 - Continuous deployment: SSH into VM in GH runner vs Git sync read only vs local repo provisioning
 
-- Access control: anonymous read access to Grafana, admin-only access to everything else
+- Access control: anonymous read access, admin-only for all else
 
 ## Out of scope for now
 
