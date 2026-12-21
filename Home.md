@@ -7,7 +7,7 @@ Welcome to the project-99 wiki!
 | Layer | Choice |
 |---|---|
 | Probing | Blackbox Exporter |
-| Metrics and recording rules | Prometheus |
+| Metrics | Prometheus |
 | Dashboards | Grafana |
 | Reverse proxy and TLS | Caddy, Let's Encrypt |
 | Hosting | Azure (Virtual Machines, Managed Disks, DNS, Key Vault, Run Command) |
@@ -16,8 +16,6 @@ Welcome to the project-99 wiki!
 | DevOps | Git, GitHub Actions, Lefthook, Bash, jq |
 | Testing | Bats |
 | Coding agent | Claude Code (Skills: credit to Matt Pocock) |
-
-Reverse proxy, hosting and infrastructure as code arrive with [Plan 13](Plan-13-Host-on-the-cloud).
 
 ### Architecture decision resolutions
 
