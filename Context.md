@@ -92,11 +92,11 @@ Out of scope: Testing queue and clients, TeachDB, LabTS PostgreSQL, Edstem
     
     - Not much observability and monitoring, rely on manual incident reporting.
 
-    - There is a rudimentary incident management system: users send an email to a dedicated address which creates tickets on a management system that only CSG staff can see. Virtually nobody knows about its existence.
+    - There is a rudimentary incident management system: users send an email to a dedicated address ([doc-help@imperial.ac.uk](mailto:doc-help@imperial.ac.uk)) which creates tickets on a management system that only CSG staff can see. Virtually nobody knows about its existence.
 
     - Public service announcements are displayed on the deparment's website and lab computers.
 
-    - Severely understaffed and under-resourced. They do not have sufficient manpower to administer the department's systems and complete crucial upgrades, let alone provide support outside of working hours when most incidents happen (especially around 7pm deadlines).
+    - Understaffed and under-resourced. They do not have sufficient manpower to administer the department's systems and complete crucial upgrades, let alone provide support outside of working hours when most incidents happen (especially around 7pm deadlines).
 
     - The architecture of systems is not publicly discussed, though there is no reason it cannot be.
 
@@ -121,6 +121,10 @@ Out of scope: Testing queue and clients, TeachDB, LabTS PostgreSQL, Edstem
 - [Central ICT](https://www.imperial.ac.uk/admin-services/ict/)
 
     - Manage computing resources and services shared across the whole university, including some virtual machines, TLS certificates, DNS records, etc., some of which have interfered with departmental systems and caused downtime.
+
+    - Have an extensive relationship with Microsoft Azure: they run VMWare servers on Azure data centres in Woking, use Microsoft SSO, have GitHub instances, buy MS365 subscriptions for all members of the college.
+
+    - Pushing for the use of SSO and passkeys college-wide. However, there is a long backlog of services to be onboarded to SSO.
 
     - Highest priority is the security of the university's systems.
 
