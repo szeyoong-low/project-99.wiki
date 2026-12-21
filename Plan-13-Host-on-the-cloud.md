@@ -1,0 +1,188 @@
+# Plan: Host the Observability service on the cloud
+
+Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves the stack from the laptop to an Azure VM, so Stakeholders can open the dashboards at any time and Probes run 24/7. #5, #6, #7 and #11 will land on this host. #18 (SSO) is out of scope. #19 (college domain) is out of scope too, but D5 buys a stopgap domain until it arrives.
+
+## Decisions
+
+- **D1. Cloud provider: Azure, UK South, on a subscription I own.** One-way door. See ADR-0006.
+  - **Why Azure:** Central ICT has "an extensive relationship with Microsoft Azure" ([Context](Context)), and the [Observability service](Observability-service) puts CSG's and ICT's trust first.
+  - **Why the others lose:**
+    - GCP's always-free `e2-micro` runs only in US regions ([Free Tier](https://docs.cloud.google.com/free/docs/free-cloud-features)), and GitLab refuses non-UK IPs.
+    - AWS's free option is credits that run out ([Free Tier FAQ](https://aws.amazon.com/free/free-tier-faqs/)), where Azure names a VM and disks free for 12 months ([Free services](https://azure.microsoft.com/en-gb/pricing/free-services)).
+    - I couldn't open a source for Oracle's free tier.
+  - **Account:** Azure for Students if its terms check out at sign-up: whether it needs my school email, and whether renewal resets the credit ([students page](https://azure.microsoft.com/en-gb/free/students)). The plan doesn't depend on either.
+  - **Running cost:** about £3.20 a month:
+    - a **Standard** static IPv4 at £2.80 a month. Basic public IPs were retired on 30 Sep 2025 ([upgrade guidance](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-basic-upgrade-guidance)), and a static IP is billed "irrespective of the associated resource" ([IP pricing](https://azure.microsoft.com/en-gb/pricing/details/ip-addresses/));
+    - Azure DNS at about £0.40 a month (D5);
+    - pennies for snapshots, state storage and Key Vault.
+  - **Trade-off to name in the ADR:** until handover, the service runs in a subscription I own personally, which CSG can't audit or control.
+  - **Handover:** CSG re-applies the IaC in their subscription and restores the data disk from a snapshot (D2, D7). The handover must happen before my student subscription ends. Who pays after handover is an open question for CSG, not a fact.
+- **D2. VM size and storage: a free B2pts v2, with Prometheus data on its own managed disk.** One-way door (storage). See ADR-0006 and the amended ADR-0003.
+  - **Size:** B2pts v2, Arm, 2 vCPU and 1 GiB ([Bpsv2 sizes](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bpsv2-series)). Every image in `compose.yaml` publishes `linux/arm64`.
+    - The kernel, `dockerd`, the Azure agent and the three containers (about 315 MiB on the laptop) all share the 1 GiB.
+    - Size isn't a one-way door. A resize restarts the VM, and "The OS and data disks are not affected" ([resize](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/resize-vm)).
+    - Running out of memory is made cheap and visible: a `mem_limit` on Grafana, so a spike kills Grafana (which restarts) and not Prometheus; a swap file; and a written trigger: **resize to B2pls v2 (4 GiB) at the first OOM kill or unexplained container restart.**
+  - **Disk:** a separate P6 managed data disk. It outlives the VM, and the free allowance's two P6 disks cover one OS disk and one data disk.
+    - The disk and its attachment are their own resources, with `prevent_destroy`, so replacing the VM never replaces the disk.
+    - Attached at a fixed LUN 0, found by cloud-init at `/dev/disk/azure/scsi1/lun0` ([device names](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/troubleshoot-device-names-problems)), and mounted at `/data` by filesystem label, with `nofail`.
+    - Prometheus's data is a **strict bind mount** of `/data/prometheus`, with `create_host_path: false` ([Compose spec](https://docs.docker.com/reference/compose-file/container-spec/)). If the disk is missing, `compose up` fails loudly instead of Prometheus starting empty on the OS disk. Docker's data root stays on the OS disk.
+  - **Backups:** Azure Disk Backup takes scheduled incremental snapshots of the data disk ([Disk Backup](https://learn.microsoft.com/en-us/azure/backup/disk-backup-overview), [incremental snapshots](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-incremental-snapshots)).
+    - They guard against my mistakes (a bad `apply`, a deleted volume, a corrupted TSDB), not against a disk dying: LRS already keeps three replicas.
+    - The snapshots go in the long-lived bootstrap resource group, not the stack's, so destroying the stack keeps them.
+    - A snapshot of a running Prometheus is only crash-consistent, so one restore is tested (step 5).
+- **D3. Provisioning: OpenTofu, with cloud-init for the machine only.** See ADR-0007.
+  - **Why OpenTofu:** it's open source, so the handover carries no vendor lock-in. It gives `prevent_destroy` on the data disk and a printed plan before every apply. The `azurerm_*` code itself is not portable to another cloud; only the tool and the skills are.
+  - **State:** the `azurerm` backend, a blob in a storage account in the bootstrap resource group. It supports locking ([OpenTofu azurerm backend](https://opentofu.org/docs/language/settings/backends/azurerm/)), and the pipeline reaches it over OIDC (`use_oidc`), with no account keys.
+    - No secret ever passes through OpenTofu, so state holds only resource IDs and an IP. OpenTofu's state encryption ([State encryption](https://opentofu.org/docs/language/state/encryption/)) is there if that changes.
+  - **Bootstrap:** a one-off, idempotent `scripts/bootstrap-azure.sh` creates what the config can't create for itself: the bootstrap resource group, the state storage account, the Key Vault (D6), the VM's user-assigned identity, and the GitHub deploy identity with its federated credential. It's the "one command" for a fresh subscription, and the handover's starting point.
+  - **cloud-init holds only what rarely changes**, because editing `custom_data` replaces the VM ([provider docs](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/r/linux_virtual_machine.html.markdown)), and its disk modules run once per instance ([modules](https://docs.cloud-init.io/en/latest/reference/modules.html)):
+    - Docker from Docker's apt repository, with log rotation;
+    - the swap file;
+    - formatting the data disk with the defaults (`overwrite: false`, `partition: auto`), which skip a disk that already has a filesystem. Never `overwrite: true` or `partition: none`;
+    - `/data/prometheus` and `/data/caddy`, owned by each image's UID, read from `docker image inspect`.
+  - **The app half** (checkout, secrets, `compose up`) is the deploy script's, run on every deploy (D6).
+  - **On merge:** `tofu apply`, then the deploy. The workflow prints the plan, so a VM replacement is visible.
+- **D4. Public read, admin-only write: one HTTPS front door.** One-way door (public interface). See ADR-0008.
+  - **Grafana:** anonymous `Viewer`, sign-up off, and the admin password from a secret file.
+    - A Viewer can't use Explore, but can "Query data sources directly" ([Roles and permissions](https://grafana.com/docs/grafana/latest/administration/roles-and-permissions/)). So the risk on 1 GiB is one heavy query, not a write.
+    - The admin login on production is for emergencies only. Dashboards still change by *save → export → commit* on the laptop, and arrive on the host as files.
+  - **Prometheus query limits**, where both routes for public queries end up ([flags](https://prometheus.io/docs/prometheus/latest/command-line/prometheus/)):
+    - `--query.max-samples` lowered from 50,000,000 to a few times the heaviest dashboard query (measured in step 2);
+    - `--query.max-concurrency=2`;
+    - `--query.timeout=30s`, matching Grafana's data proxy timeout.
+  - **Caddy is the only way in.** It publishes 80 and 443. Grafana and Prometheus publish nothing in production, and the NSG allows only 80 and 443 (D5).
+    - Grafana at `/`, Prometheus at `/prometheus/` with the prefix stripped. Prometheus runs with `--web.external-url=https://<domain>/prometheus/` and `--web.route-prefix=/`, so everything inside the Compose network keeps today's paths.
+    - Prometheus is read-only by allowlist: `GET` under `/api/v1/` and the UI's paths; `POST` only on `query`, `query_range`, `series` and `labels`.
+    - Explicit denies, checked first: `/api/v1/admin/`, `/-/`, `/api/v1/write` and `/api/v1/otlp`. The write flags are already off, so this is defence in depth ([Security model](https://prometheus.io/docs/operating/security/)).
+  - **No Prometheus admin endpoint.** Config and rules change through git and the pipeline. The deploy reloads them with `SIGHUP` ([Configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/)). In an emergency, the admin uses Run Command or the Azure portal, which is root on the host.
+  - **No rate limiting.** Standard Caddy has none ([rate_limit module](https://caddyserver.com/docs/modules/http.handlers.rate_limit)), and the query limits do the job.
+- **D5. TLS: a stopgap domain, `doc-status.online`, with Caddy's automatic HTTPS.** See ADR-0008.
+  - **This is a deviation from #13** ("no domain name is needed"), to be commented on the ticket. A bare IP looks untrustworthy and nobody can remember it. The reason for TLS is the "Not secure" label every Stakeholder would see, not the admin password.
+  - **The domain is bought for one year and not renewed.** The college domain (#19) replaces it before it lapses. Stakeholders are told the new URL directly, because once it lapses anyone can register it. The link is shared widely only after the handover. Its expiry date goes on the handover list.
+  - **Before sharing it,** open the URL from the college network, and email it from my Imperial account. Neither web nor mail filtering may flag or rewrite it.
+  - **DNS:** an Azure DNS zone with an A record pointing at the static IP, both in OpenTofu, so the record can't drift from the IP. Delegation is a one-off manual step at the registrar, with all four name servers ([Delegate a domain](https://learn.microsoft.com/en-us/azure/dns/dns-delegate-domain-azure-dns)). No CAA record for now.
+  - **Certificates:** Caddy gets them from Let's Encrypt, falls back to ZeroSSL, redirects HTTP to HTTPS, and renews with a third of the lifetime left ([Automatic HTTPS](https://caddyserver.com/docs/automatic-https), [tls directive](https://caddyserver.com/docs/caddyfile/directives/tls)). Azure has no certificate that fits a VM.
+    - Caddy's `/data` is a bind mount on the data disk. It "must not be treated as a cache" ([Conventions](https://caddyserver.com/docs/conventions)), and losing it on each deploy would soon hit Let's Encrypt's limit of 5 certificates per 7 days ([Rate limits](https://letsencrypt.org/docs/rate-limits/)).
+    - Grafana's `root_url` is the HTTPS URL ([Configuration](https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/)).
+  - **NSG:** inbound TCP 80 and 443 from `Internet`, nothing else. No 22, 3000 or 9090. The built-in `DenyAllInbound` blocks the rest, and replies go out because the NSG is stateful ([NSG overview](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview)).
+  - **No tunnel:** the admin logs in over HTTPS.
+  - **Locally and in CI,** Caddy serves a `*.localhost` site address, for which it issues its own certificate (to confirm in step 2), so the same Caddyfile runs everywhere. This stands in for D5's `tls internal`.
+  - **Expiry is watched like a Service:** in production, a Blackbox probe of the service's own URL records its certificate's expiry.
+- **D6. Deploy: managed Run Command from a GitHub-hosted runner, secrets from Key Vault.** See ADR-0007.
+  - ⚠️ The notes' *Final call* for D6 is still blank. This plan follows its suggested final call.
+  - **Trigger:** push to `master`, in a job using the `production` environment, which only `master` may deploy to. The Azure federated credential's subject is `repo:szeyoong-low/project-99:environment:production` ([OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)), so no PR or other branch can get a token. That identity can write the whole resource group, so it's the one to guard. There's no separate narrow Run Command role.
+  - **One named commit at a time:** `concurrency: production` with `cancel-in-progress: false` ([concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)), and the script deploys `${{ github.sha }}`.
+  - **Order:** `tofu apply`, then a **managed** Run Command (`az vm run-command create`). Its instance view gives an exit code, so the job fails on a real result ([managed Run Command](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command-managed)). On the VM, the script:
+    1. waits for cloud-init (`cloud-init status --wait`), in case the apply just made the VM;
+    2. checks out the commit;
+    3. fetches the secrets from Key Vault with the VM's managed identity;
+    4. logs in to `dhi.io` and runs `docker compose up -d`;
+    5. sends Prometheus `SIGHUP`;
+    6. runs `scripts/backfill-rules.sh`, so a renamed rule is backfilled in production (ADR-0005);
+    7. logs to the host, and prints a short verdict. Output is cut to the last 4 KB.
+  - **Then a smoke test from the runner,** against the public HTTPS URL. If it fails, the job goes red and I fix forward. Images are pinned by digest, so reverting the PR is the rollback.
+  - **Secrets** (the `dhi.io` token and the Grafana admin password) live in a Key Vault in the bootstrap resource group, with the RBAC model. Only the VM's identity has Key Vault Secrets User ([RBAC guide](https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide)).
+    - They're seeded once by hand with `az keyvault secret set`, the cloud version of copying `.env`. It isn't a deploy step, so "no manual steps" still holds.
+    - The vault isn't in the stack's group because soft-delete keeps its name for 90 days after a delete ([soft-delete](https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview)).
+    - The password reaches Grafana as a file, read with `$__file{}`, never as an env var that `docker inspect` would show. The file is readable only by Grafana's UID, not only by root, because Grafana doesn't run as root.
+    - **Residual risk:** any code on the VM can get the identity's token ([VM token](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/how-to-use-vm-token)), so a container escape could read the vault. Accepted: the `docker` group is root anyway.
+  - **CI gates the merge,** not the deploy: `ci.yml` becomes a required status check on `master`, set in the UI and recorded in CONTRIBUTING.
+  - **Rejected:** SSH (an open port and a long-lived key); a self-hosted runner, which should "never be used for public repositories" ([Secure use](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions)); and pull by a timer (no result on the commit, no order with `apply`, and no named commit).
+- **D7. History: start fresh on the host.** See ADR-0006.
+  - The laptop probed from wherever the laptop was, so its history answers a different question from a VM in UK South. The laptop's volume stays where it is, unmigrated.
+  - The 90-day view fills one Day at a time. Grey reads as No data (ADR-0005). A line on the dashboard says when production probing began.
+  - The laptop becomes dev-only, with its own `User-Agent`, `project-99-dev`, so CSG can tell the two apart.
+
+## Steps
+
+Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is the base, used in dev and CI, and `compose.production.yaml` overlays it on the host, as the Compose docs suggest ([Compose in production](https://docs.docker.com/compose/how-tos/production/)). On the host, `.env` sets `COMPOSE_FILE=compose.yaml:compose.production.yaml`, so plain `docker compose` and the existing scripts work unchanged.
+
+> **Reminder (D2): watch memory closely in Azure Monitor** from the first deploy (step 4). Check available memory and container restarts, and resize to B2pls v2 at the first OOM kill. Expect it to be very tight on 1 GiB.
+
+0. **One-off human set-up.**
+   - Sign up for Azure (for Students, if its terms check out). Record which account and email.
+   - Buy `doc-status.online` for one year. Note its expiry date.
+1. **Lock down Grafana locally, red then green** (D4).
+   - *Red:* a new `test/test-public-interface.bats`, for now against Grafana on the Compose network:
+     - an anonymous `GET` of the Probes dashboard returns 200;
+     - an anonymous `POST /api/dashboards/db` is refused (401 or 403);
+     - logging in as `admin` with the password `admin` fails;
+     - signing up is refused.
+   - *Green,* in `compose.yaml`:
+     - `GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer`, and `GF_USERS_ALLOW_SIGN_UP=false`, set explicitly;
+     - the admin password from a Compose secret, read with `$__file{}`. Its source path comes from `.env` (`GRAFANA_ADMIN_PASSWORD_FILE`, gitignored, made once per clone). CI writes a random one.
+   - **The export loses anonymous Editor.** Grafana keeps no volume, so a service-account token made in the UI wouldn't survive a recreate. So `gcx` logs in as `admin` with the same password file. This deviates from D4's "service-account token". Check `gcx`'s variable names in the configuration docs linked in `compose.yaml`. The round-trip diff in `scripts/run-tests.sh` must stay green.
+   - Update CONTRIBUTING: the password file, and that the local UI needs the admin login to edit.
+2. **Caddy as the front door, and Prometheus's limits, red then green** (D4, D5).
+   - *Spike first:* check that Caddy issues its own certificate for a `*.localhost` site address. Pick the image: a DHI Caddy if `dhi.io` has one, otherwise the official image, pinned by digest either way.
+   - *Red:* point `test/test-public-interface.bats` at `BASE_URL`, which for now is Caddy on the Compose network (`https://project-99.localhost`, a network alias of the Caddy service, with certificate checks off). Add:
+     - `http://` redirects to `https://`;
+     - `GET /prometheus/api/v1/query?query=up` returns 200, and so does the Prometheus UI under `/prometheus/`;
+     - `POST /prometheus/api/v1/query` returns 200;
+     - `POST /prometheus/api/v1/admin/tsdb/delete_series`, `POST /prometheus/-/reload`, `POST /prometheus/api/v1/write` and `POST /prometheus/api/v1/otlp/v1/metrics` return 403;
+     - optionally, a deliberately huge query fails fast.
+     - Bats needs to send POSTs and read status codes. Check what the image's `wget` can do before reaching for `curl`.
+   - *Green:* `src/caddy/Caddyfile` with the denies, then the allowlist, then Grafana. A `caddy` service in `compose.yaml` with `SITE_ADDRESS`, `HTTP_PORT` and `HTTPS_PORT` from `.env`. Add Prometheus's `--web.external-url`, `--web.route-prefix=/` and query limits. Add Grafana's `GF_SERVER_ROOT_URL`.
+   - Measure the heaviest dashboard query's samples (`stats=all` on the query API), and set `--query.max-samples` to a few times that. Check that every panel still loads over 90 days.
+   - Open the Prometheus UI through Caddy with the browser's network tab open, and check that nothing returns 403.
+   - Dev keeps Grafana and Prometheus on their `HOST_IP` ports for convenience. Production removes them (step 3).
+   - `scripts/check-config.sh` adds `caddy validate` on the Caddyfile.
+3. **Provision the host as code** (D1, D2, D3, D5).
+   - `scripts/bootstrap-azure.sh`, idempotent: the bootstrap resource group, the state storage account and container, the Key Vault (RBAC model), the VM's user-assigned identity with Key Vault Secrets User on the vault, and the deploy identity: an app registration with the federated credential for the `production` environment, roles on both resource groups, and Storage Blob Data Contributor on the state container. Run it once.
+   - Seed the vault by hand: the `dhi.io` token and a generated Grafana admin password.
+   - `infra/`, applied from the laptop for now:
+     - the stack's resource group, VNet and subnet, and an NSG allowing TCP 80 and 443 only;
+     - a Standard static IPv4 and a network card;
+     - the B2pts v2 VM (Ubuntu LTS, arm64) with the user-assigned identity and its cloud-init;
+     - the P6 data disk and its attachment at LUN 0, both with `prevent_destroy`;
+     - the DNS zone and A record;
+     - the Backup vault, a daily policy, and a backup instance for the data disk, with snapshots in the bootstrap resource group.
+   - `check-config.sh` adds `tofu fmt -check` and `tofu validate`, in a pinned OpenTofu container. Neither needs credentials.
+   - Delegate the domain at the registrar to Azure DNS's four name servers.
+   - On the VM, through Run Command: run `free -m` before any stack runs, and record the base OS's memory. Check that `/data` is mounted by label, and that the two directories have the right owners.
+   - Check that `tofu plan` shows no changes right after `apply`, and that replacing the VM keeps the disk: taint it once, re-apply, and check that the disk's ID is unchanged.
+4. **Tracer bullet: a scripted first deploy, run by hand** (D4, D6, D7).
+   - `compose.production.yaml`:
+     - `ports: !reset []` on Grafana and Prometheus (confirm that Compose's `!reset` does this);
+     - the strict bind mounts for `/data/prometheus` and `/data/caddy`;
+     - `mem_limit` on Grafana;
+     - `restart: always` on every long-running service;
+     - the admin password file at the path the deploy script writes.
+   - `.env.production`, committed: no secrets, just the domain and ports, and `COMPOSE_FILE`.
+   - `check-config.sh` asserts that `docker compose -f compose.yaml -f compose.production.yaml config` publishes only Caddy's 80 and 443.
+   - `scripts/deploy.sh <sha>`, run on the host. It does D6's steps 1 to 7. It writes `.env` from `.env.production`, writes the password file readable only by Grafana's UID, and fetches the secrets with an IMDS token and `curl`, so the VM needs no Azure CLI. Run Command's inline script clones the repo if it's missing, checks out the SHA, and runs `scripts/deploy.sh`.
+   - *Spike* while running it by hand with `az vm run-command create`:
+     - does re-running `create` under the same name run the script again, or does each deploy need a new name (and old ones deleted)?
+     - does a failing script give a nonzero exit code in the instance view?
+   - Run `test/test-public-interface.bats` against `https://doc-status.online` with certificate checks on. Then check from outside that ports 22, 3000 and 9090 don't answer.
+   - Start the memory watch (see the reminder above).
+5. **The CD pipeline** (D6).
+   - `.github/workflows/deploy.yml` on push to `master`: environment `production`, `concurrency: production` with `cancel-in-progress: false`, and `id-token: write`. It runs `azure/login` with OIDC, then `tofu init`, `plan` and `apply`, then the Run Command with `${{ github.sha }}`. The job fails on a nonzero exit code, then runs the public-interface suite against the live URL, plus the closed-ports check.
+   - In the UI: create the `production` environment, limited to `master`, and make `ci.yml` a required check on `master`. Record both in CONTRIBUTING.
+   - The first change through the pipeline is D5's self-probe: a separate scrape job of `https://doc-status.online` that keeps only `probe_ssl_earliest_cert_expiry` (`metric_relabel_configs`), so no `probe_success` without a `service` label reaches the per-Day rules or the panels.
+   - Check a failing deploy turns the job red: run the Run Command once by hand with a SHA that doesn't exist.
+6. **The laptop becomes dev-only, and the restore is tested** (D2, D7).
+   - `src/blackbox/config.dev.yml` with `User-Agent: project-99-dev`, used by `compose.yaml`. `compose.production.yaml` points Blackbox at `config.yml`. Blackbox can't expand environment variables in its config, so the two files are kept identical apart from that line by a check in `check-config.sh`.
+   - Leave the laptop's `prometheus-data` volume as it is.
+   - Restore the latest data-disk snapshot to a new disk, attach it to the VM at LUN 1, and start a throwaway Prometheus on a copy of it. Check that it replays the WAL and serves the same `service_day:probe_success:count` as production for yesterday. Detach and delete it.
+   - Find out from the docs whether a disk restore can cross subscriptions, for the handover. If not, write down what to do instead.
+7. **Polish what Stakeholders see.**
+   - The Probes dashboard is Grafana's home, so the bare URL opens it.
+   - The dashboard says "Probing from Azure UK South since 〈first deploy date〉".
+   - If Plan 4's open issue (the dashboard saved with "Last 6 hours") is still open, fix it now.
+   - The filtering test: open the URL from the college network, and email it from my Imperial account (D5).
+   - README: the public URL. CONTRIBUTING: deploying, the bootstrap, seeding the vault, the emergency admin path, and the resize trigger.
+8. **Docs.**
+   - **ADR-0006: Azure, one B2pts v2 VM and a data disk** (D1, D2, D7): why Azure, the costs, my subscription until handover and its deadline, the resize trigger, snapshots, and starting fresh.
+   - **Amend ADR-0003:** in production, Prometheus data is a strict bind mount on the data disk.
+   - **ADR-0007: Provisioning and deploying** (D3, D6): OpenTofu, state, bootstrap, cloud-init's share, Run Command, secrets, and the rejected options.
+   - **ADR-0008: The public interface** (D4, D5): Caddy as the only door, the paths, the query limits, anonymous Viewer, the stopgap domain and TLS.
+   - A **Handover** wiki page listing what's in my name: the subscription and its deadline, the domain and its expiry date, who pays, the bootstrap, and the restore procedure.
+   - Glossary entries if needed (for example, *Production*).
+   - Comment on #13: the domain deviation, and the export logging in as admin.
+9. **Review, then close out.**
+   - Run the full suite and the code review.
+   - Bump the wiki submodule pointer.
+   - Record any deviations here.
+
+## Deviations

@@ -28,3 +28,4 @@ Welcome to the project-99 wiki!
 - [Plan 2: Probe the three Services and store the results in Prometheus](Plan-2-Probe-the-three-Services) ([#2](https://github.com/szeyoong-low/project-99/issues/2))
 - [Plan 3: Show Probe results in a Grafana dashboard defined as code](Plan-3-Grafana-dashboard-as-code) ([#3](https://github.com/szeyoong-low/project-99/issues/3))
 - [Plan 4: Daily Uptime status bars over 90 London days](Plan-4-Daily-Uptime-status-bars) ([#4](https://github.com/szeyoong-low/project-99/issues/4))
+- [Plan 13: Host the Observability service on the cloud](Plan-13-Host-on-the-cloud) ([#13](https://github.com/szeyoong-low/project-99/issues/13))
