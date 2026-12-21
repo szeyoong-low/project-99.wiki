@@ -167,7 +167,7 @@ Rules live in `src/prometheus/rules/`, which is mounted at `/etc/prometheus/rule
    - Add a **Day** entry to the Glossary: a calendar day in London time, 23 to 25 hours long.
    - `CONTRIBUTING.md`: where rules and rule tests live, and when to run the backfill script.
    - Comment on #4 about the D5 deviation, and that its "coverage in each tooltip" criterion moves to #11.
-9. **Review, then close out.**
+9. ✅ ~~**Review, then close out.**~~
    - Run the full suite and the code review.
    - Bump the wiki submodule pointer.
    - Record any deviations here.
