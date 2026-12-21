@@ -112,13 +112,25 @@ Grafana is a server app. It takes Prometheus as a [data source](https://grafana.
 
 For the demo, I will start with a locally hosted container cluster orchestrated by Docker Compose. I will ignore the implications of running it from my machine for now and mark gaps when my machine is offline as "no data".
 
-Then, I will deploy it on the cloud, outside the department network, with a virtual machine and persistent disc.
+Later, I will deploy it on the cloud, outside the department network. Factors to consider
+
+- Cloud provider: candidates are AWS, Google, Microsoft, Oracle. Priority is security and trust by CSG and central ICT. Cost and ease of setting up are secondary.
+
+- Provisioned virtual machine: CPU, RAM
+
+- Persistent disc: mounted as local filesystem, storage capacity, snapshots
+
+- Networking: static public IP address, no need for load balancing
+
+- Terraform: IaC, state management via HCP Terraform
+
+- Continuous deployment: SSH into VM in GH runner vs Git sync read only vs local repo provisioning
+
+- Access control: anonymous read access to Grafana, admin-only access to everything else
 
 ## Out of scope for now
 
 - Alerting service
-
-- Dashboard becomes public, PromQL interface requires authentication.
 
 - Annotate events with CSG notices and tickets.
 
@@ -137,6 +149,8 @@ Then, I will deploy it on the cloud, outside the department network, with a virt
     - [Available metrics](https://docs.gitlab.com/administration/monitoring/prometheus/gitlab_metrics/).
 
     - [GitLab's built-in Grafana integration](https://docs.gitlab.com/administration/monitoring/performance/grafana_configuration/): less preferable as I would like to consolidate all metrics under a single Prometheus instance for easy querying and integration with Grafana.
+
+- Integrating with Imperial College Microsoft SSO
 
 ## References
 
