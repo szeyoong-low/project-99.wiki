@@ -132,7 +132,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - Dev keeps Grafana and Prometheus on their `HOST_IP` ports for convenience. Production removes them (step 3).
    - `scripts/check-config.sh` adds `caddy validate` on the Caddyfile.
 3. **Provision the host as code** (D1, D2, D3, D5).
-   - `scripts/bootstrap-azure.sh`, idempotent: the bootstrap resource group, the state storage account and container, the Key Vault (RBAC model), the VM's user-assigned identity with Key Vault Secrets User on the vault, and the deploy identity: an app registration (or a user-assigned managed identity, if Imperial's tenant blocks app registrations, see D3) with the federated credential for the `production` environment, roles on both resource groups, and Storage Blob Data Contributor on the state container. Run it once.
+   - `scripts/bootstrap-azure.sh`, idempotent: the bootstrap resource group, the state storage account and container, the Key Vault (RBAC model), the VM's user-assigned identity with Key Vault Secrets User on the vault, and the deploy identity: an app registration (or a user-assigned managed identity, if Imperial's tenant blocks app registrations, see D3) with the federated credential for the `production` environment, roles on both resource groups, Cost Management Contributor on the subscription (for the budget below), and Storage Blob Data Contributor on the state container. Run it once.
    - Seed the vault by hand: the `dhi.io` token and a generated Grafana admin password.
    - `infra/`, applied from the laptop for now:
      - the stack's resource group, VNet and subnet, and an NSG allowing TCP 80 and 443 only;
@@ -140,7 +140,8 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
      - the B2pts v2 VM (Ubuntu LTS, arm64) with the user-assigned identity and its cloud-init;
      - the P6 data disk and its attachment at LUN 0, both with `prevent_destroy`;
      - the DNS zone and A record;
-     - the Backup vault, a daily policy, and a backup instance for the data disk, with snapshots in the bootstrap resource group.
+     - the Backup vault, a daily policy, and a backup instance for the data disk, with snapshots in the bootstrap resource group;
+     - a monthly budget on the whole subscription, so it covers both resource groups, with email alerts on actual and forecast cost ([budget resource](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/r/consumption_budget_subscription.html.markdown)). The amount is in [Cost management](Cost-management). Alerts go to the subscription's `Owner` role, so no email address is committed and they follow the handover. A budget only alerts: it doesn't stop anything ([budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets)).
    - `check-config.sh` adds `tofu fmt -check` and `tofu validate`, in a pinned OpenTofu container. Neither needs credentials.
    - Delegate the domain at the registrar to Azure DNS's four name servers.
    - On the VM, through Run Command: run `free -m` before any stack runs, and record the base OS's memory. Check that `/data` is mounted by label, and that the two directories have the right owners.
