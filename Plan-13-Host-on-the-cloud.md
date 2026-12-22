@@ -4,19 +4,23 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
 
 ## Decisions
 
-- **D1. Cloud provider: Azure, UK South, on a subscription I own.** One-way door. See ADR-0006.
+- **D1. Cloud provider: Azure, UK South, on my own subscription in Imperial's tenant.** One-way door. See ADR-0006.
   - **Why Azure:** Central ICT has "an extensive relationship with Microsoft Azure" ([Context](Context)), and the [Observability service](Observability-service) puts CSG's and ICT's trust first.
   - **Why the others lose:**
     - GCP's always-free `e2-micro` runs only in US regions ([Free Tier](https://docs.cloud.google.com/free/docs/free-cloud-features)), and GitLab refuses non-UK IPs.
     - AWS's free option is credits that run out ([Free Tier FAQ](https://aws.amazon.com/free/free-tier-faqs/)), where Azure names a VM and disks free for 12 months ([Free services](https://azure.microsoft.com/en-gb/pricing/free-services)).
     - I couldn't open a source for Oracle's free tier.
-  - **Account:** Azure for Students if its terms check out at sign-up: whether it needs my school email, and whether renewal resets the credit ([students page](https://azure.microsoft.com/en-gb/free/students)). The plan doesn't depend on either.
+  - **Account:** signed up with my Imperial email, so the subscription sits in Imperial's Entra tenant. It has £100 of student credit, and the portal labels it pay-as-you-go. **To check before step 3:** its offer ID and spending limit, which decide how the billing is handed over and whether charges can go past the credit. Also check that the subscription's overview page lists the 12-month free services. If it doesn't, they aren't available ([check free services](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/check-free-service-usage)), and the VM and disks cost money from day one.
   - **Running cost:** about £3.20 a month:
     - a **Standard** static IPv4 at £2.80 a month. Basic public IPs were retired on 30 Sep 2025 ([upgrade guidance](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-basic-upgrade-guidance)), and a static IP is billed "irrespective of the associated resource" ([IP pricing](https://azure.microsoft.com/en-gb/pricing/details/ip-addresses/));
     - Azure DNS at about £0.40 a month (D5);
     - pennies for snapshots, state storage and Key Vault.
-  - **Trade-off to name in the ADR:** until handover, the service runs in a subscription I own personally, which CSG can't audit or control.
-  - **Handover:** CSG re-applies the IaC in their subscription and restores the data disk from a snapshot (D2, D7). The handover must happen before my student subscription ends. Who pays after handover is an open question for CSG, not a fact.
+  - **Trade-off to name in the ADR:** until handover, I'm the subscription's owner and its billing is in my name. It's in Imperial's tenant, so CSG can be given a role on it at any time, such as Reader to audit it.
+  - **Handover:** CSG takes over the subscription as it stands, with nothing rebuilt or restored. There are two parts:
+    - *Access* is a role change: CSG gets Owner on the subscription, and mine is removed.
+    - *Billing* is separate: I transfer the billing ownership to CSG's account. Pay-as-you-go supports that ([transfer](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/billing-subscription-transfer)), but the student offer is "nontransferable" ([Azure for Students](https://learn.microsoft.com/en-us/azure/education-hub/about-azure-for-students)), so if the offer ID turns out to be the student one, I upgrade first ([upgrade](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/upgrade-azure-subscription)).
+    - If CSG would rather use a subscription of their own, they re-apply the IaC there and restore the data disk from a snapshot (D2, D7).
+  - The handover must happen before I leave Imperial and lose the account. Who pays after handover is an open question for CSG, not a fact.
 - **D2. VM size and storage: a free B2pts v2, with Prometheus data on its own managed disk.** One-way door (storage). See ADR-0006 and the amended ADR-0003.
   - **Size:** B2pts v2, Arm, 2 vCPU and 1 GiB ([Bpsv2 sizes](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bpsv2-series)). Every image in `compose.yaml` publishes `linux/arm64`.
     - The kernel, `dockerd`, the Azure agent and the three containers (about 315 MiB on the laptop) all share the 1 GiB.
@@ -34,7 +38,8 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
   - **Why OpenTofu:** it's open source, so the handover carries no vendor lock-in. It gives `prevent_destroy` on the data disk and a printed plan before every apply. The `azurerm_*` code itself is not portable to another cloud; only the tool and the skills are.
   - **State:** the `azurerm` backend, a blob in a storage account in the bootstrap resource group. It supports locking ([OpenTofu azurerm backend](https://opentofu.org/docs/language/settings/backends/azurerm/)), and the pipeline reaches it over OIDC (`use_oidc`), with no account keys.
     - No secret ever passes through OpenTofu, so state holds only resource IDs and an IP. OpenTofu's state encryption ([State encryption](https://opentofu.org/docs/language/state/encryption/)) is there if that changes.
-  - **Bootstrap:** a one-off, idempotent `scripts/bootstrap-azure.sh` creates what the config can't create for itself: the bootstrap resource group, the state storage account, the Key Vault (D6), the VM's user-assigned identity, and the GitHub deploy identity with its federated credential. It's the "one command" for a fresh subscription, and the handover's starting point.
+  - **Bootstrap:** a one-off, idempotent `scripts/bootstrap-azure.sh` creates what the config can't create for itself: the bootstrap resource group, the state storage account, the Key Vault (D6), the VM's user-assigned identity, and the GitHub deploy identity with its federated credential. It's the "one command" for a fresh subscription.
+    - **To check first:** Imperial's tenant may not let me create an app registration, because admins can turn that off for ordinary users ([delegate app registration](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/delegate-app-roles)). If so, the deploy identity becomes a user-assigned managed identity, which can also hold a GitHub federated credential and needs only an Azure role ([federated credentials](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust-user-assigned-managed-identity)).
   - **cloud-init holds only what rarely changes**, because editing `custom_data` replaces the VM ([provider docs](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/r/linux_virtual_machine.html.markdown)), and its disk modules run once per instance ([modules](https://docs.cloud-init.io/en/latest/reference/modules.html)):
     - Docker from Docker's apt repository, with log rotation;
     - the swap file;
@@ -99,7 +104,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
 > **Reminder (D2): watch memory closely in Azure Monitor** from the first deploy (step 4). Check available memory and container restarts, and resize to B2pls v2 at the first OOM kill. Expect it to be very tight on 1 GiB.
 
 0. ~~✅**One-off human set-up.**~~
-   - Sign up for Azure (for Students, if its terms check out). Record which account and email.
+   - Sign up for Azure. Record which account and email.
    - Buy `doc-status.online` for one year. Note its expiry date.
 1. **Lock down Grafana locally, red then green** (D4).
    - *Red:* a new `test/test-public-interface.bats`, for now against Grafana on the Compose network:
@@ -127,7 +132,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - Dev keeps Grafana and Prometheus on their `HOST_IP` ports for convenience. Production removes them (step 3).
    - `scripts/check-config.sh` adds `caddy validate` on the Caddyfile.
 3. **Provision the host as code** (D1, D2, D3, D5).
-   - `scripts/bootstrap-azure.sh`, idempotent: the bootstrap resource group, the state storage account and container, the Key Vault (RBAC model), the VM's user-assigned identity with Key Vault Secrets User on the vault, and the deploy identity: an app registration with the federated credential for the `production` environment, roles on both resource groups, and Storage Blob Data Contributor on the state container. Run it once.
+   - `scripts/bootstrap-azure.sh`, idempotent: the bootstrap resource group, the state storage account and container, the Key Vault (RBAC model), the VM's user-assigned identity with Key Vault Secrets User on the vault, and the deploy identity: an app registration (or a user-assigned managed identity, if Imperial's tenant blocks app registrations, see D3) with the federated credential for the `production` environment, roles on both resource groups, and Storage Blob Data Contributor on the state container. Run it once.
    - Seed the vault by hand: the `dhi.io` token and a generated Grafana admin password.
    - `infra/`, applied from the laptop for now:
      - the stack's resource group, VNet and subnet, and an NSG allowing TCP 80 and 443 only;
@@ -165,7 +170,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - Leave the laptop's `prometheus-data` volume as it is.
    - Restore the latest data-disk snapshot to a new disk, attach it to the VM at LUN 1, and start a throwaway Prometheus on a copy of it. Check that it replays the WAL and serves the same `service_day:probe_success:count` as production for yesterday. Detach and delete it.
    - Find out from the docs whether a disk restore can cross subscriptions, for the handover. If not, write down what to do instead.
-     - Answered in step 8: Disk Backup can restore to another subscription, but not to another tenant ([support matrix](https://learn.microsoft.com/en-us/azure/backup/disk-backup-support-matrix)). The procedure, and the cross-tenant fallback, will go on the Handover page (step 8). Check its commands while doing this step.
+     - Answered in step 8: Disk Backup can restore to another subscription, but not to another tenant ([support matrix](https://learn.microsoft.com/en-us/azure/backup/disk-backup-support-matrix)). The handover only needs this if CSG uses a subscription of their own (D1). CSG should be in the same tenant as me, so that limit shouldn't matter. The procedure will go on the Handover page (step 8). Check its commands while doing this step.
 7. **Polish what Stakeholders see.**
    - The Probes dashboard is Grafana's home, so the bare URL opens it.
    - The dashboard says "Probing from Azure UK South since 〈first deploy date〉".
@@ -192,3 +197,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
   - **The dashboard export logs in as `admin`** (D4, step 1). Grafana is no longer anonymous Editor, and it keeps no volume, so a service-account token made in the UI wouldn't survive a recreate. The export script reads the same admin password file as Grafana.
 - **21 Dec 2026, step 8: Production's setup and restore will live on the Handover page, not in CONTRIBUTING** (steps 3, 6 and 7).
   - The bootstrap, seeding the vault, the first `apply`, delegating the domain and the restore procedure are done once per subscription, or at the handover. They sit with the rest of the handover, so CSG finds them in one place. CONTRIBUTING keeps the day-to-day work: deploying, the emergency admin path and the resize trigger (step 7).
+
+- **22 Dec 2026, step 0: Azure subscription is under Imperial's tenant**
+  - I ended up signing up with my Imperial student email, and a pleasant surprise is that because I'm already a user in the college Entra ID directory, my subscription is under their tenant. CSG trusts Azure because of *Imperial's* relationship with Microsoft, and that trust attaches to Imperial's tenant. This also makes handover much simpler: CSG can take over the running subscription, with no rebuild or restore. Access is just a role change. Billing is a separate transfer of ownership (D1).
+  - One new risk: Imperial's tenant settings now apply to me, and they may block the app registration for the deploy identity (D3). Check before step 3.
