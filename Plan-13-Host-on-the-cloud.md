@@ -106,20 +106,24 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
 0. ~~✅**One-off human set-up.**~~
    - Sign up for Azure. Record which account and email.
    - Buy `doc-status.online` for one year. Note its expiry date.
-1. **Lock down Grafana locally, red then green** (D4).
-   - *Red:* a new `test/test-public-interface.bats`, for now against Grafana on the Compose network:
+1. ~~✅**Lock down Grafana locally, red then green** (D4).~~
+   - *Red:* ~~a new `test/test-public-interface.bats`~~ new tests in `test/test-grafana.bats` (see Deviations), for now against Grafana on the Compose network:
      - an anonymous `GET` of the Probes dashboard returns 200;
-     - an anonymous `POST /api/dashboards/db` is refused (401 or 403);
+     - an anonymous ~~`POST /api/dashboards/db`~~ `POST /apis/dashboard.grafana.app/v2/namespaces/default/dashboards` is refused (401 or 403) (see Deviations);
      - logging in as `admin` with the password `admin` fails;
      - signing up is refused.
    - *Green,* in `compose.yaml`:
      - `GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer`, and `GF_USERS_ALLOW_SIGN_UP=false`, set explicitly;
      - the admin password from a Compose secret, read with `$__file{}`. Its source path comes from `.env` (`GRAFANA_ADMIN_PASSWORD_FILE`, gitignored, made once per clone). CI writes a random one.
-   - **The export loses anonymous Editor.** Grafana keeps no volume, so a service-account token made in the UI wouldn't survive a recreate. So `gcx` logs in as `admin` with the same password file. This deviates from D4's "service-account token". Check `gcx`'s variable names in the configuration docs linked in `compose.yaml`. The round-trip diff in `scripts/run-tests.sh` must stay green.
+   - **The export loses anonymous Editor.** Grafana keeps no volume, so a service-account token made in the UI wouldn't survive a recreate. ~~So `gcx` logs in as `admin` with the same password file. This deviates from D4's "service-account token". Check `gcx`'s variable names in the configuration docs linked in `compose.yaml`.~~ `gcx` needs no login: anonymous Viewer can read dashboards (see Deviations). The round-trip diff in `scripts/run-tests.sh` must stay green.
    - Update CONTRIBUTING: the password file, and that the local UI needs the admin login to edit.
+
+   > TIL: `/apis/dashboard.grafana.app/v2/` is for managing Grafana dashboards as resources. `/api/` is for other backend operations.
+   >
+   > TIL: Grafana exposes OpenAPI docs at the `/swagger` endpoint.
 2. **Caddy as the front door, and Prometheus's limits, red then green** (D4, D5).
    - *Spike first:* check that Caddy issues its own certificate for a `*.localhost` site address. Pick the image: a DHI Caddy if `dhi.io` has one, otherwise the official image, pinned by digest either way.
-   - *Red:* point `test/test-public-interface.bats` at `BASE_URL`, which for now is Caddy on the Compose network (`https://project-99.localhost`, a network alias of the Caddy service, with certificate checks off). Add:
+   - *Red:* point ~~`test/test-public-interface.bats`~~ the public-interface tests in `test/test-grafana.bats` at `BASE_URL`, which for now is Caddy on the Compose network (`https://project-99.localhost`, a network alias of the Caddy service, with certificate checks off). Add:
      - `http://` redirects to `https://`;
      - `GET /prometheus/api/v1/query?query=up` returns 200, and so does the Prometheus UI under `/prometheus/`;
      - `POST /prometheus/api/v1/query` returns 200;
@@ -159,7 +163,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - *Spike* while running it by hand with `az vm run-command create`:
      - does re-running `create` under the same name run the script again, or does each deploy need a new name (and old ones deleted)?
      - does a failing script give a nonzero exit code in the instance view?
-   - Run `test/test-public-interface.bats` against `https://doc-status.online` with certificate checks on. Then check from outside that ports 22, 3000 and 9090 don't answer.
+   - Run ~~`test/test-public-interface.bats`~~ the public-interface tests in `test/test-grafana.bats` against `https://doc-status.online` with certificate checks on. Then check from outside that ports 22, 3000 and 9090 don't answer.
    - Start the memory watch (see the reminder above).
 5. **The CD pipeline** (D6).
    - `.github/workflows/deploy.yml` on push to `master`: environment `production`, `concurrency: production` with `cancel-in-progress: false`, and `id-token: write`. It runs `azure/login` with OIDC, then `tofu init`, `plan` and `apply`, then the Run Command with `${{ github.sha }}`. The job fails on a nonzero exit code, then runs the public-interface suite against the live URL, plus the closed-ports check.
@@ -195,10 +199,19 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
 
 - **21 Dec 2026, step 8: deviations from #13 go here, not in a comment on the ticket** (step 8).
   - **A domain name after all** (D5). #13 said no domain name was needed. A bare IP shows "Not secure" to every Stakeholder, and nobody can remember it, so `doc-status.online` is bought for one year as a stopgap, with TLS from Caddy. It isn't renewed: the college domain (#19) replaces it before it expires on 21 Dec 2027. See [ADR-0008](ADR-0008-Public-interface-behind-Caddy).
-  - **The dashboard export logs in as `admin`** (D4, step 1). Grafana is no longer anonymous Editor, and it keeps no volume, so a service-account token made in the UI wouldn't survive a recreate. The export script reads the same admin password file as Grafana.
+  - ~~**The dashboard export logs in as `admin`** (D4, step 1). Grafana is no longer anonymous Editor, and it keeps no volume, so a service-account token made in the UI wouldn't survive a recreate. The export script reads the same admin password file as Grafana.~~ Superseded on 23 Dec 2026: the export needs no login (see below).
 - **21 Dec 2026, step 8: Production's setup and restore will live on the Handover page, not in CONTRIBUTING** (steps 3, 6 and 7).
   - The bootstrap, seeding the vault, the first `apply`, delegating the domain and the restore procedure are done once per subscription, or at the handover. They sit with the rest of the handover, so CSG finds them in one place. CONTRIBUTING keeps the day-to-day work: deploying, the emergency admin path and the resize trigger (step 7).
 
 - **22 Dec 2026, step 0: Azure subscription is under Imperial's tenant**
   - I ended up signing up with my Imperial student email, and a pleasant surprise is that because I'm already a user in the college Entra ID directory, my subscription is under their tenant. CSG trusts Azure because of *Imperial's* relationship with Microsoft, and that trust attaches to Imperial's tenant. This also makes handover much simpler: CSG can take over the running subscription, with no rebuild or restore. Access is just a role change. Billing is a separate transfer of ownership (D1).
   - One new risk: Imperial's tenant settings now apply to me, and they may block the app registration for the deploy identity (D3). Check before step 3.
+
+- **23 Dec 2026, step 1: the public-interface tests live in `test/test-grafana.bats`, and use Grafana's new dashboard API** (steps 1, 2, 4 and 5).
+  - **No separate `test/test-public-interface.bats`.** The data source health check in `test-grafana.bats` runs first and waits for Grafana to start, so the public-interface tests don't need a wait of their own.
+  - **`/apis/dashboard.grafana.app/v2/` instead of `/api/dashboards/db`.** Grafana's `/swagger` docs mark the old endpoint as deprecated. The new one validates the body before checking permissions, so the test must send a valid dashboard: an invalid one gets 422 even when the caller may not write. `?dryRun=All` can't be used either, as it returns 201 even for a Viewer.
+
+- **23 Dec 2026, step 1: the dashboard export stays anonymous, with no admin login** (D4, step 1).
+  - **Viewer is enough.** The export only reads dashboards. With no credentials, `gcx` pulls the Probes dashboard as anonymous Viewer, and the filtered export matches the committed file exactly. This also keeps the admin password out of the `gcx` container.
+  - **What logging in would have taken.** `$__file{}` is Grafana's own config syntax, so `gcx` sent it as the literal password and got a 401. With the right password, `gcx login` still failed, because the container has no OS keychain to save it in.
+  - **A successful export doesn't prove that credentials work.** `gcx resources pull` also succeeded with a wrong password, probably by falling back to anonymous access.
