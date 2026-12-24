@@ -95,7 +95,7 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
 - **D7. History: start fresh on the host.** See ADR-0006.
   - The laptop probed from wherever the laptop was, so its history answers a different question from a VM in ~~UK South~~ Denmark East. The laptop's volume stays where it is, unmigrated.
   - The 90-day view fills one Day at a time. Grey reads as No data (ADR-0005). A line on the dashboard says when production probing began.
-  - The laptop becomes dev-only, with its own `User-Agent`, `project-99-dev`, so CSG can tell the two apart.
+  - The laptop becomes dev-only, with its own `User-Agent`, ~~`project-99-dev`~~ `doc-status-dev`, so CSG can tell the two apart.
 
 ## Steps
 
@@ -191,7 +191,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - The first change through the pipeline is D5's self-probe: a separate scrape job of `https://doc-status.online` that keeps only `probe_ssl_earliest_cert_expiry` (`metric_relabel_configs`), so no `probe_success` without a `service` label reaches the per-Day rules or the panels.
    - Check a failing deploy turns the job red: run the Run Command once by hand with a SHA that doesn't exist.
 6. **The laptop becomes dev-only, and the restore is tested** (D2, D7).
-   - `src/blackbox/config.dev.yml` with `User-Agent: project-99-dev`, used by `compose.yaml`. `compose.production.yaml` points Blackbox at `config.yml`. Blackbox can't expand environment variables in its config, so the two files are kept identical apart from that line by a check in `check-config.sh`.
+   - `src/blackbox/config.dev.yml` with ~~`User-Agent: project-99-dev`~~ `User-Agent: doc-status-dev`, used by `compose.yaml`. `compose.production.yaml` points Blackbox at `config.yml`. Blackbox can't expand environment variables in its config, so the two files are kept identical apart from that line by a check in `check-config.sh`.
    - Leave the laptop's `prometheus-data` volume as it is.
    - Restore the latest data-disk snapshot to a new disk, attach it to the VM at LUN 1, and start a throwaway Prometheus on a copy of it. Check that it replays the WAL and serves the same `service_day:probe_success:count` as production for yesterday. Detach and delete it.
    - Find out from the docs whether a disk restore can cross subscriptions, for the handover. If not, write down what to do instead.
@@ -257,3 +257,9 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
   - **Consequence:** Probes now cross from Denmark to London, so their durations include that trip, and a network fault on the way can look like a Service outage.
   - **Upgrading to pay-as-you-go was put off.** Microsoft's docs don't say whether a student subscription keeps its credit and free services, or whether the region policy goes away. The student offer is nontransferable, so this has to be settled before the handover (D1).
   - **Still to do:** the price of B2ats v2 in Denmark East after the free year, for [Cost management](Cost-management).
+
+- **24 Dec 2026, step 3: resources are named after `doc-status`, not `project-99`** (D5, step 3).
+  - **Two names, two meanings.** Project 99 is still the umbrella name for the whole project, including the repo and this wiki. `doc-status` names the running service and its resources, and matches the domain.
+  - **Azure names** are `<type>-doc-status-<purpose>`, for example `rg-doc-status-bootstrap` and `kv-doc-status-bootstrap`, with [Microsoft's abbreviations](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) for the type. The state storage account is `stdocstatustofu`, because storage accounts allow only lowercase letters and numbers. Most Azure names can't be changed after creation ([naming convention](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming)), so these outlive the stopgap domain.
+  - **Also renamed:** the Compose project, and the `User-Agent` that Probes send. Both were `project-99` ([ADR-0003](ADR-0003-Prometheus-data-in-a-named-volume), [Observability service](Observability-service)). The dev `User-Agent` will be `doc-status-dev` (step 6).
+  - **Consequence:** Compose prefixes volumes with the project name, so the local stack now starts with an empty `doc-status_prometheus-data`. The old history stays in `project-99_prometheus-data`. Production isn't affected: it hasn't started yet, and uses a bind mount.

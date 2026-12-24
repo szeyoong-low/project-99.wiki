@@ -49,7 +49,7 @@ The Observability service as Stakeholders see it, running on the Azure host at i
 _Avoid_: live, prod server, the cloud
 
 **Dev**:
-A copy of the stack on a contributor's machine, for changing and testing the service. Its Probes identify themselves as `project-99-dev`, and its figures aren't published.
+A copy of the stack on a contributor's machine, for changing and testing the service. Its Probes identify themselves as `doc-status-dev`, and its figures aren't published.
 _Avoid_: local, the laptop
 
 **Handover**:

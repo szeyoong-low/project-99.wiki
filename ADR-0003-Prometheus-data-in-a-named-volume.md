@@ -4,7 +4,7 @@ status: accepted, amended by ADR-0006 for Production
 
 # Prometheus data lives in a named Docker volume, kept for 90 days
 
-Prometheus stores its time-series database in a named Docker volume, `prometheus-data`, mounted at the image's storage path. Retention is set with `--storage.tsdb.retention.time=90d`; the default is 15 days ([storage](https://prometheus.io/docs/prometheus/latest/storage/)). The Compose file sets a top-level `name: project-99`.
+Prometheus stores its time-series database in a named Docker volume, `prometheus-data`, mounted at the image's storage path. Retention is set with `--storage.tsdb.retention.time=90d`; the default is 15 days ([storage](https://prometheus.io/docs/prometheus/latest/storage/)). The Compose file sets a top-level `name: doc-status`.
 
 Losing stored Probe results can't be undone, and moving them later takes a migration, so this decision is recorded.
 
@@ -15,7 +15,7 @@ Losing stored Probe results can't be undone, and moving them later takes a migra
 
 ## Consequences
 
-- Compose names a project after the directory that holds the Compose file unless told otherwise ([Specify a project name](https://docs.docker.com/compose/how-tos/project-name/)), and the volume is created as `<project>_prometheus-data`. Without the fixed `name: project-99`, a clone into another directory would silently start an empty volume.
+- Compose names a project after the directory that holds the Compose file unless told otherwise ([Specify a project name](https://docs.docker.com/compose/how-tos/project-name/)), and the volume is created as `<project>_prometheus-data`. Without the fixed `name: doc-status`, a clone into another directory would silently start an empty volume.
 - `docker compose down -v` deletes the volume and all history. The setup steps in `CONTRIBUTING.md` warn about it.
 - The volume is on the host's local disk. Prometheus's local storage is "not clustered or replicated", and NFS is not supported ([storage](https://prometheus.io/docs/prometheus/latest/storage/)). Backups are snapshots, which are not set up yet. This matches the consequences in [ADR-0001](ADR-0001-Prometheus-blackbox-and-grafana).
 

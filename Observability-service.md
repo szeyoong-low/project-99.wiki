@@ -16,7 +16,7 @@
 
     - Limitation: not meaningful for Scientia's frontend as it is a SPA. This will be addressed once we check the backend APIs. For now, I will still probe the frontend server until I get the backend endpoint.
 
-    - Every check send a `User-Agent` header that names `"project-99"`
+    - Every check send a `User-Agent` header that names `"doc-status"`
 
 ## Metrics of interest
 
@@ -50,7 +50,7 @@ The Prometheus server scrapes targets by making an HTTP request to each exporter
 
 Prometheus writes metrics to its local time-series database, kept in a named Docker volume, `prometheus-data`. It keeps them for 90 days (`--storage.tsdb.retention.time=90d`; the default is 15 days). See [ADR-0003](ADR-0003-Prometheus-data-in-a-named-volume).
 
-- The Compose file sets the project name to `project-99`, so the stack finds the same volume whatever directory the repo is cloned into.
+- The Compose file sets the project name to `doc-status`, so the stack finds the same volume whatever directory the repo is cloned into.
 
 - `docker compose down -v` deletes the volume and every Probe result in it. Stop the stack with `docker compose down`.
 

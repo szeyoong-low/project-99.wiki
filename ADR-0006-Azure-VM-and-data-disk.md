@@ -44,7 +44,7 @@ The provider, the storage layout and the starting history are all expensive to r
 
 - **Move the laptop's volume to the host.** Rejected: the laptop probed from wherever the laptop happened to be (on campus, at home, or asleep). Its `probe_success` answers a different question from a VM in Denmark East, and mixing the two in one series would make a bar mean two different things.
 - **Start fresh, and keep the laptop probing in parallel.** Rejected: two probers with the same `User-Agent` look the same to CSG.
-- **Start fresh on the host.** Chosen. The laptop's volume stays where it is, unmigrated. The laptop becomes dev-only, with its own `User-Agent: project-99-dev`.
+- **Start fresh on the host.** Chosen. The laptop's volume stays where it is, unmigrated. The laptop becomes dev-only, with its own `User-Agent: doc-status-dev`.
 
 ## Consequences
 
