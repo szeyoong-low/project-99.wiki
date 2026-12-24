@@ -58,7 +58,7 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
   - **Caddy is the only way in.** It publishes 80 and 443. Grafana and Prometheus publish nothing in production, and the NSG allows only 80 and 443 (D5).
     - Grafana at `/`, Prometheus at `/prometheus/` with the prefix stripped. Prometheus runs with `--web.external-url=https://<domain>/prometheus/` and `--web.route-prefix=/`, so everything inside the Compose network keeps today's paths.
     - Prometheus is read-only by allowlist: `GET` under `/api/v1/` and the UI's paths; `POST` only on `query`, `query_range`, `series` and `labels`.
-    - Explicit denies, checked first: `/api/v1/admin/`, `/-/`, `/api/v1/write` and `/api/v1/otlp`. The write flags are already off, so this is defence in depth ([Security model](https://prometheus.io/docs/operating/security/)).
+    - Explicit denies, checked first: `/api/v1/admin/`, `/-/` (except `GET /-/ready`, see Deviations), `/api/v1/write` and `/api/v1/otlp`. The write flags are already off, so this is defence in depth ([Security model](https://prometheus.io/docs/operating/security/)).
   - **No Prometheus admin endpoint.** Config and rules change through git and the pipeline. The deploy reloads them with `SIGHUP` ([Configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/)). In an emergency, the admin uses Run Command or the Azure portal, which is root on the host.
   - **No rate limiting.** Standard Caddy has none ([rate_limit module](https://caddyserver.com/docs/modules/http.handlers.rate_limit)), and the query limits do the job.
 - **D5. TLS: a stopgap domain, `doc-status.online`, with Caddy's automatic HTTPS.** See ADR-0008.
@@ -71,7 +71,7 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
     - Grafana's `root_url` is the HTTPS URL ([Configuration](https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/)).
   - **NSG:** inbound TCP 80 and 443 from `Internet`, nothing else. No 22, 3000 or 9090. The built-in `DenyAllInbound` blocks the rest, and replies go out because the NSG is stateful ([NSG overview](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview)).
   - **No tunnel:** the admin logs in over HTTPS.
-  - **Locally and in CI,** Caddy serves a `*.localhost` site address, for which it issues its own certificate (to confirm in step 2), so the same Caddyfile runs everywhere. This stands in for D5's `tls internal`.
+  - **Locally and in CI,** Caddy serves a `*.localhost` site address, for which it issues its own certificate (~~to confirm in~~ confirmed in step 2), so the same Caddyfile runs everywhere. This stands in for D5's `tls internal`.
   - **Expiry is watched like a Service:** in production, a Blackbox probe of the service's own URL records its certificate's expiry.
 - **D6. Deploy: managed Run Command from a GitHub-hosted runner, secrets from Key Vault.** See ADR-0007.
   - **Trigger:** push to `master`, in a job using the `production` environment, which only `master` may deploy to. The Azure federated credential's subject is `repo:szeyoong-low/project-99:environment:production` ([OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)), so no PR or other branch can get a token. That identity can write the whole resource group, so it's the one to guard. There's no separate narrow Run Command role.
@@ -121,17 +121,35 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    > TIL: `/apis/dashboard.grafana.app/v2/` is for managing Grafana dashboards as resources. `/api/` is for other backend operations.
    >
    > TIL: Grafana exposes OpenAPI docs at the `/swagger` endpoint.
-2. **Caddy as the front door, and Prometheus's limits, red then green** (D4, D5).
-   - *Spike first:* check that Caddy issues its own certificate for a `*.localhost` site address. Pick the image: a DHI Caddy if `dhi.io` has one, otherwise the official image, pinned by digest either way.
-   - *Red:* point ~~`test/test-public-interface.bats`~~ the public-interface tests in `test/test-grafana.bats` at `BASE_URL`, which for now is Caddy on the Compose network (`https://project-99.localhost`, a network alias of the Caddy service, with certificate checks off). Add:
+2. ~~✅**Caddy as the front door, and Prometheus's limits, red then green** (D4, D5).~~
+   - ~~✅*Spike first:* check that Caddy issues its own certificate for a `*.localhost` site address. Pick the image: a DHI Caddy if `dhi.io` has one, otherwise the official image, pinned by digest either way.~~ Results, from a throwaway stack with a draft Caddyfile:
+     - **Certificate:** Caddy's local authority issues one for `doc-status.localhost` with no `tls` directive. HTTP redirects to HTTPS with a 308.
+     - **Image:** `dhi.io/caddy:2.11` (2.11.9), for amd64 and arm64. It runs as UID 65532, has no shell, reads `/etc/caddy/Caddyfile` and keeps its certificates in `/data`. With no Caddyfile mounted, it runs its default: a static file server on port 80.
+     - **Hostname:** `https://caddy` fails the TLS handshake, because Caddy has no certificate for that name. So the service needs the network alias `doc-status.localhost`.
+     - **`wget` is enough, no `curl` needed.** BusyBox `wget` sends POSTs with `--post-data`, prints statuses with `-S`, and accepts `--no-check-certificate`, though its `--help` doesn't list it.
+     - **Caddy sorts directives itself** ([directive order](https://caddyserver.com/docs/caddyfile/directives#directive-order)). A bare `respond 403` ran before `reverse_proxy` and blocked all of `/prometheus/`. Put the denies, the allowlist and the final 403 in sibling `handle` blocks: only the first match runs.
+     - **The prefix works** with `handle_path /prometheus/*` and D4's two Prometheus flags. `/prometheus/` redirects to `/prometheus/query`, and the page's assets load. `/prometheus` without the slash needs its own redirect.
+     - **The UI needs `GET /-/ready`,** which the `/-/` deny would block (see Deviations).
+     - **Path tricks don't get past the denies:** `//-/healthy`, `/%2D/healthy`, `/x/../-/healthy` and `/api/v1/admin//tsdb/snapshot` all return 403.
+   - *Red:* point ~~`test/test-public-interface.bats`~~ the public-interface tests in `test/test-grafana.bats` at `BASE_URL`, which for now is Caddy on the Compose network (`https://doc-status.localhost`, a network alias of the Caddy service, with certificate checks off). Add:
      - `http://` redirects to `https://`;
      - `GET /prometheus/api/v1/query?query=up` returns 200, and so does the Prometheus UI under `/prometheus/`;
      - `POST /prometheus/api/v1/query` returns 200;
      - `POST /prometheus/api/v1/admin/tsdb/delete_series`, `POST /prometheus/-/reload`, `POST /prometheus/api/v1/write` and `POST /prometheus/api/v1/otlp/v1/metrics` return 403;
-     - optionally, a deliberately huge query fails fast.
+     - optionally, a deliberately huge query fails fast. ~~For now a skipped test with a TODO, until `--query.max-samples` is set~~ Done: a query of 2 million samples returns 422;
+     - added after the spike: `GET /prometheus/-/ready` returns 200, and `GET /prometheus/-/healthy` returns 403 (see Deviations).
      - Bats needs to send POSTs and read status codes. Check what the image's `wget` can do before reaching for `curl`.
-   - *Green:* `src/caddy/Caddyfile` with the denies, then the allowlist, then Grafana. A `caddy` service in `compose.yaml` with `SITE_ADDRESS`, `HTTP_PORT` and `HTTPS_PORT` from `.env`. Add Prometheus's `--web.external-url`, `--web.route-prefix=/` and query limits. Add Grafana's `GF_SERVER_ROOT_URL`.
-   - Measure the heaviest dashboard query's samples (`stats=all` on the query API), and set `--query.max-samples` to a few times that. Check that every panel still loads over 90 days.
+   - *Green:* `src/caddy/Caddyfile` with the denies, then the allowlist, then Grafana. A `caddy` service in `compose.yaml` with `SITE_DOMAIN`, `HTTP_PORT` and `HTTPS_PORT` from `.env`. Add Prometheus's `--web.external-url`, `--web.route-prefix=/` and query limits. Add Grafana's `GF_SERVER_ROOT_URL`.
+   - ~~Measure the heaviest dashboard query's samples (`stats=all` on the query API), and set `--query.max-samples` to a few times that.~~ Set to 1,000,000 (see Deviations). Check that every panel still loads over 90 days, once there are 90 days of data. To measure the Uptime panel's query again, and compare `peakSamples` with the limit:
+
+     ```bash
+     QUERY=$(jq -r '[..|objects|.expr?|strings|select(test("service_day"))][0]' src/grafana/dashboards/probes.json)
+     END=$(date +%s)
+     curl -sS http://127.0.0.1:9090/api/v1/query_range \
+       --data-urlencode "query=$QUERY" \
+       -d start=$((END - 90*86400)) -d end=$END -d step=86400 -d stats=all |
+       jq '{status, error, samples: (.data.stats.samples | {peakSamples, totalQueryableSamples})}'
+     ```
    - Open the Prometheus UI through Caddy with the browser's network tab open, and check that nothing returns 403.
    - Dev keeps Grafana and Prometheus on their `HOST_IP` ports for convenience. Production removes them (step 3).
    - `scripts/check-config.sh` adds `caddy validate` on the Caddyfile.
@@ -215,3 +233,16 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
   - **Viewer is enough.** The export only reads dashboards. With no credentials, `gcx` pulls the Probes dashboard as anonymous Viewer, and the filtered export matches the committed file exactly. This also keeps the admin password out of the `gcx` container.
   - **What logging in would have taken.** `$__file{}` is Grafana's own config syntax, so `gcx` sent it as the literal password and got a 401. With the right password, `gcx login` still failed, because the container has no OS keychain to save it in.
   - **A successful export doesn't prove that credentials work.** `gcx resources pull` also succeeded with a wrong password, probably by falling back to anonymous access.
+
+- **23 Dec 2026, step 2: `GET /-/ready` is public, and Prometheus's public-interface tests get their own file** (D4, step 2).
+  - **One exception to the `/-/` deny.** The Prometheus UI fetches `/-/ready` to check whether Prometheus is ready. It only reads, so only `GET` on that exact path is allowed.
+  - **A test on `/-/healthy` as well as `/-/reload`.** Prometheus itself answers `/-/reload` with 403, because its lifecycle API is off, so that test passes even if Caddy lets the request through. Prometheus answers `/-/healthy` with 200, so a 403 can only come from Caddy. With the denies removed, every forbidden-endpoint test failed except the reload one.
+  - **`test/test-prometheus-public.bats`** holds the Prometheus tests. Grafana's, and the HTTPS redirect, stay in `test/test-grafana.bats`. Steps 4 and 5 must run both files against the live URL.
+
+- **23 Dec 2026, step 2: use doc-status.localhost instead of project-99.localhost as the network alias of Caddy**
+
+- **24 Dec 2026, step 2: `--query.max-samples` is 1,000,000, more than "a few times" the heaviest dashboard query** (D4, step 2).
+  - **What was measured.** Over 90 days, `peakSamples` was 834 for Uptime (1-day step), 806 for Probe history (15-minute step) and 3 for Latest Probe result. `peakSamples` is the one to compare with the limit, which caps the samples a query holds in memory at once. `totalQueryableSamples` adds up every step.
+  - **Those peaks are too low to size from,** because the local Prometheus held only about 3 days of data. Estimates for 90 full days: 5,000 to 10,000 for Uptime, and at most about 33,000 for Probe history (3 Services at Prometheus's cap of 11,000 points per series).
+  - **Why 1,000,000.** It's about 30 times that worst case, which leaves room for ad hoc queries in the public Prometheus UI. At roughly 16 bytes per sample, that's about 16 MB per query. The default of 50,000,000 could take about 800 MB, on a VM with 1 GiB.
+  - **Still to do:** measure again with 90 days of data.

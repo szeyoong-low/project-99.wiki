@@ -29,7 +29,7 @@ The URL and paths Stakeholders bookmark, and what anyone on the internet may rea
 ### Protecting the host from heavy queries
 
 - **Rate limiting in Caddy.** Rejected: standard Caddy has none ([rate_limit module](https://caddyserver.com/docs/modules/http.handlers.rate_limit)).
-- **Prometheus's query limits**, where both public routes end up ([flags](https://prometheus.io/docs/prometheus/latest/command-line/prometheus/)). Chosen. `--query.max-samples` is lowered from 50,000,000 to a few times the heaviest dashboard query. `--query.max-concurrency=2`, and `--query.timeout=30s`, matching Grafana's data proxy timeout.
+- **Prometheus's query limits**, where both public routes end up ([flags](https://prometheus.io/docs/prometheus/latest/command-line/prometheus/)). Chosen. `--query.max-samples` is lowered from 50,000,000 to 1,000,000: about 30 times the estimated heaviest dashboard query over 90 days, which leaves room for ad hoc queries, and roughly 16 MB per query at 16 bytes per sample. `--query.max-concurrency=2`, and `--query.timeout=30s`, matching Grafana's data proxy timeout.
 
 ### Domain and TLS
 
@@ -43,7 +43,7 @@ The URL and paths Stakeholders bookmark, and what anyone on the internet may rea
 - **DNS is code.** An Azure DNS zone and an A record to the static IP live in OpenTofu, so the record can't drift from the IP. Delegating the domain at the registrar to all four name servers is a one-off manual step ([Delegate a domain](https://learn.microsoft.com/en-us/azure/dns/dns-delegate-domain-azure-dns)). There's no CAA record for now.
 - **Caddy's `/data` is a bind mount on the data disk.** It "must not be treated as a cache" ([Conventions](https://caddyserver.com/docs/conventions)). Losing it on each deploy would soon hit Let's Encrypt's limit of 5 certificates per 7 days ([Rate limits](https://letsencrypt.org/docs/rate-limits/)).
 - **Grafana's `root_url` is the HTTPS URL** ([Configuration](https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/)).
-- **The same Caddyfile runs everywhere.** In dev and CI, Caddy serves a `*.localhost` site address with a certificate it issues itself. Only `SITE_ADDRESS` and the ports change, through `.env`.
+- **The same Caddyfile runs everywhere.** In dev and CI, Caddy serves a `*.localhost` site address with a certificate it issues itself. Only `SITE_DOMAIN` and the ports change, through `.env`.
 - **No Prometheus admin endpoint.** Config and rules change through git and the pipeline, and the deploy reloads them with `SIGHUP` ([Configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/)). In an emergency, the admin uses Run Command or the Azure portal, which is root on the host.
 - **The stopgap domain expires on 21 Dec 2027** ([Cost management](Cost-management)). The college domain replaces it before then. Stakeholders are told the new URL directly, because once the old domain lapses anyone can register it. The link is shared widely only after the handover.
 - **Before the link is shared,** it is opened from the college network and emailed from an Imperial account, to check that neither web nor mail filtering flags or rewrites it.
