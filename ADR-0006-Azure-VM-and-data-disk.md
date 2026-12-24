@@ -33,7 +33,7 @@ The provider, the storage layout and the starting history are all expensive to r
 ### Where Prometheus's data lives
 
 - **A named volume on the OS disk, as on the laptop ([ADR-0003](ADR-0003-Prometheus-data-in-a-named-volume)).** Rejected: the OS disk goes with the VM. Changing cloud-init replaces the VM ([ADR-0007](ADR-0007-OpenTofu-and-Run-Command)), so the history would go with it.
-- **A separate P6 managed data disk.** Chosen. It outlives the VM, and the free offer's two P6 disks cover one OS disk and one data disk. The disk and its attachment are separate OpenTofu resources with `prevent_destroy`, so replacing the VM never replaces the disk. It is attached at LUN 0, found at `/dev/disk/azure/scsi1/lun0` ([device names](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/troubleshoot-device-names-problems)), and mounted at `/data` by filesystem label, with `nofail`.
+- **A separate P6 managed data disk.** Chosen. It outlives the VM, and the free offer's two P6 disks cover one OS disk and one data disk. The disk and its attachment are separate OpenTofu resources, so replacing the VM never replaces the disk. The disk has `prevent_destroy`. The attachment can't have it, because a new VM needs a new attachment. It is attached at LUN 0, found at `/dev/disk/azure/scsi1/lun0` ([device names](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/troubleshoot-device-names-problems)), and mounted at `/data` by filesystem label, with `nofail`.
 
 ### Backups
 

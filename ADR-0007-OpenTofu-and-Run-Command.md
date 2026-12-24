@@ -24,7 +24,7 @@ The provisioning tool, where state lives, how secrets reach the host and who can
 ### What cloud-init does
 
 - **Everything, including the app.** Rejected: editing `custom_data` replaces the VM ([provider docs](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/r/linux_virtual_machine.html.markdown)), and the disk modules run once per instance ([modules](https://docs.cloud-init.io/en/latest/reference/modules.html)).
-- **Only the machine.** Chosen. cloud-init installs Docker from Docker's apt repository with log rotation, adds a swap file, formats the data disk with the defaults (`overwrite: false`, `partition: auto`, which skip a disk that already has a filesystem), and creates `/data/prometheus` and `/data/caddy`, owned by each image's UID. The checkout, the secrets and `docker compose up` belong to the deploy script, which runs on every deploy.
+- **Only the machine.** Chosen. cloud-init installs Docker from Docker's apt repository with log rotation, adds a swap file, formats the data disk only if it is blank (with a small script, because the disk is attached after cloud-init's own disk modules have run), and creates `/data/prometheus` and `/data/caddy`, owned by each image's UID. The checkout, the secrets and `docker compose up` belong to the deploy script, which runs on every deploy.
 
 ### How a deploy reaches the host
 
