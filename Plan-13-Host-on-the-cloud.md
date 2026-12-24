@@ -4,10 +4,10 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
 
 ## Decisions
 
-- **D1. Cloud provider: Azure, UK South, on my own subscription in Imperial's tenant.** One-way door. See ADR-0006.
+- **D1. Cloud provider: Azure, ~~UK South~~ Denmark East (see Deviations), on my own subscription in Imperial's tenant.** One-way door. See ADR-0006.
   - **Why Azure:** Central ICT has "an extensive relationship with Microsoft Azure" ([Context](Context)), and the [Observability service](Observability-service) puts CSG's and ICT's trust first.
   - **Why the others lose:**
-    - GCP's always-free `e2-micro` runs only in US regions ([Free Tier](https://docs.cloud.google.com/free/docs/free-cloud-features)), and GitLab refuses non-UK IPs.
+    - GCP's always-free `e2-micro` runs only in US regions ([Free Tier](https://docs.cloud.google.com/free/docs/free-cloud-features))~~, and GitLab refuses non-UK IPs~~ (GitLab does accept non-UK IPs, see Deviations).
     - AWS's free option is credits that run out ([Free Tier FAQ](https://aws.amazon.com/free/free-tier-faqs/)), where Azure names a VM and disks free for 12 months ([Free services](https://azure.microsoft.com/en-gb/pricing/free-services)).
     - I couldn't open a source for Oracle's free tier.
   - **Account:** signed up with my Imperial email, so the subscription sits in Imperial's Entra tenant. It has £100 of student credit, and the portal labels it pay-as-you-go. **To check before step 3:** its offer ID and spending limit, which decide how the billing is handed over and whether charges can go past the credit. Also check that the subscription's overview page lists the 12-month free services. If it doesn't, they aren't available ([check free services](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/check-free-service-usage)), and the VM and disks cost money from day one.
@@ -21,11 +21,11 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
     - *Billing* is separate: I transfer the billing ownership to CSG's account. Pay-as-you-go supports that ([transfer](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/billing-subscription-transfer)), but the student offer is "nontransferable" ([Azure for Students](https://learn.microsoft.com/en-us/azure/education-hub/about-azure-for-students)), so if the offer ID turns out to be the student one, I upgrade first ([upgrade](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/upgrade-azure-subscription)).
     - If CSG would rather use a subscription of their own, they re-apply the IaC there and restore the data disk from a snapshot (D2, D7).
   - The handover must happen before I leave Imperial and lose the account. Who pays after handover is an open question for CSG, not a fact.
-- **D2. VM size and storage: a free B2pts v2, with Prometheus data on its own managed disk.** One-way door (storage). See ADR-0006 and the amended ADR-0003.
-  - **Size:** B2pts v2, Arm, 2 vCPU and 1 GiB ([Bpsv2 sizes](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bpsv2-series)). Every image in `compose.yaml` publishes `linux/arm64`.
+- **D2. VM size and storage: a free ~~B2pts v2~~ B2ats v2 (see Deviations), with Prometheus data on its own managed disk.** One-way door (storage). See ADR-0006 and the amended ADR-0003.
+  - **Size:** ~~B2pts v2, Arm,~~ B2ats v2, AMD, 2 vCPU and 1 GiB ([Basv2 sizes](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/basv2-series)). ~~Every image in `compose.yaml` publishes `linux/arm64`.~~
     - The kernel, `dockerd`, the Azure agent and the three containers (about 315 MiB on the laptop) all share the 1 GiB.
     - Size isn't a one-way door. A resize restarts the VM, and "The OS and data disks are not affected" ([resize](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/resize-vm)).
-    - Running out of memory is made cheap and visible: a `mem_limit` on Grafana, so a spike kills Grafana (which restarts) and not Prometheus; a swap file; and a written trigger: **resize to B2pls v2 (4 GiB) at the first OOM kill or unexplained container restart.**
+    - Running out of memory is made cheap and visible: a `mem_limit` on Grafana, so a spike kills Grafana (which restarts) and not Prometheus; a swap file; and a written trigger: **resize to ~~B2pls v2~~ B2als v2 (4 GiB) at the first OOM kill or unexplained container restart.**
   - **Disk:** a separate P6 managed data disk. It outlives the VM, and the free allowance's two P6 disks cover one OS disk and one data disk.
     - The disk and its attachment are their own resources, with `prevent_destroy`, so replacing the VM never replaces the disk.
     - Attached at a fixed LUN 0, found by cloud-init at `/dev/disk/azure/scsi1/lun0` ([device names](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/troubleshoot-device-names-problems)), and mounted at `/data` by filesystem label, with `nofail`.
@@ -93,7 +93,7 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
   - **CI gates the merge,** not the deploy: `ci.yml` becomes a required status check on `master`, set in the UI and recorded in CONTRIBUTING.
   - **Rejected:** SSH (an open port and a long-lived key); a self-hosted runner, which should "never be used for public repositories" ([Secure use](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions)); and pull by a timer (no result on the commit, no order with `apply`, and no named commit).
 - **D7. History: start fresh on the host.** See ADR-0006.
-  - The laptop probed from wherever the laptop was, so its history answers a different question from a VM in UK South. The laptop's volume stays where it is, unmigrated.
+  - The laptop probed from wherever the laptop was, so its history answers a different question from a VM in ~~UK South~~ Denmark East. The laptop's volume stays where it is, unmigrated.
   - The 90-day view fills one Day at a time. Grey reads as No data (ADR-0005). A line on the dashboard says when production probing began.
   - The laptop becomes dev-only, with its own `User-Agent`, `project-99-dev`, so CSG can tell the two apart.
 
@@ -101,7 +101,7 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
 
 Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is the base, used in dev and CI, and `compose.production.yaml` overlays it on the host, as the Compose docs suggest ([Compose in production](https://docs.docker.com/compose/how-tos/production/)). On the host, `.env` sets `COMPOSE_FILE=compose.yaml:compose.production.yaml`, so plain `docker compose` and the existing scripts work unchanged.
 
-> **Reminder (D2): watch memory closely in Azure Monitor** from the first deploy (step 4). Check available memory and container restarts, and resize to B2pls v2 at the first OOM kill. Expect it to be very tight on 1 GiB.
+> **Reminder (D2): watch memory closely in Azure Monitor** from the first deploy (step 4). Check available memory and container restarts, and resize to ~~B2pls v2~~ B2als v2 at the first OOM kill. Expect it to be very tight on 1 GiB.
 
 0. ~~✅**One-off human set-up.**~~
    - Sign up for Azure. Record which account and email.
@@ -154,12 +154,14 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - Dev keeps Grafana and Prometheus on their `HOST_IP` ports for convenience. Production removes them (step 3).
    - `scripts/check-config.sh` adds `caddy validate` on the Caddyfile.
 3. **Provision the host as code** (D1, D2, D3, D5).
+> Note: I am the Owner of my Subscription.
+
    - `scripts/bootstrap-azure.sh`, idempotent: the bootstrap resource group, the state storage account and container, the Key Vault (RBAC model), the VM's user-assigned identity with Key Vault Secrets User on the vault, and the deploy identity: an app registration (or a user-assigned managed identity, if Imperial's tenant blocks app registrations, see D3) with the federated credential for the `production` environment, roles on both resource groups, Cost Management Contributor on the subscription (for the budget below), and Storage Blob Data Contributor on the state container. Run it once.
    - Seed the vault by hand: the `dhi.io` token and a generated Grafana admin password.
    - `infra/`, applied from the laptop for now:
      - the stack's resource group, VNet and subnet, and an NSG allowing TCP 80 and 443 only;
      - a Standard static IPv4 and a network card;
-     - the B2pts v2 VM (Ubuntu LTS, arm64) with the user-assigned identity and its cloud-init;
+     - the ~~B2pts v2 VM (Ubuntu LTS, arm64)~~ B2ats v2 VM (Ubuntu LTS, amd64) with the user-assigned identity and its cloud-init;
      - the P6 data disk and its attachment at LUN 0, both with `prevent_destroy`;
      - the DNS zone and A record;
      - the Backup vault, a daily policy, and a backup instance for the data disk, with snapshots in the bootstrap resource group;
@@ -196,12 +198,12 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
      - Answered in step 8: Disk Backup can restore to another subscription, but not to another tenant ([support matrix](https://learn.microsoft.com/en-us/azure/backup/disk-backup-support-matrix)). The handover only needs this if CSG uses a subscription of their own (D1). CSG should be in the same tenant as me, so that limit shouldn't matter. The procedure will go on the Handover page (step 8). Check its commands while doing this step.
 7. **Polish what Stakeholders see.**
    - The Probes dashboard is Grafana's home, so the bare URL opens it.
-   - The dashboard says "Probing from Azure UK South since 〈first deploy date〉".
+   - The dashboard says "Probing from Azure ~~UK South~~ Denmark East since 〈first deploy date〉".
    - If Plan 4's open issue (the dashboard saved with "Last 6 hours") is still open, fix it now.
    - The filtering test: open the URL from the college network, and email it from my Imperial account (D5).
    - README: the public URL. CONTRIBUTING: deploying, the emergency admin path, and the resize trigger. The bootstrap and seeding the vault go on the Handover page (step 8, see Deviations).
 8. **Docs.**
-   - **ADR-0006: Azure, one B2pts v2 VM and a data disk** (D1, D2, D7): why Azure, the costs, my subscription until handover and its deadline, the resize trigger, snapshots, and starting fresh.
+   - **ADR-0006: Azure, one ~~B2pts v2~~ B2ats v2 VM and a data disk** (D1, D2, D7): why Azure, the costs, my subscription until handover and its deadline, the resize trigger, snapshots, and starting fresh.
    - **Amend ADR-0003:** in production, Prometheus data is a strict bind mount on the data disk.
    - **ADR-0007: Provisioning and deploying** (D3, D6): OpenTofu, state, bootstrap, cloud-init's share, Run Command, secrets, and the rejected options.
    - **ADR-0008: The public interface** (D4, D5): Caddy as the only door, the paths, the query limits, anonymous Viewer, the stopgap domain and TLS.
@@ -246,3 +248,12 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
   - **Those peaks are too low to size from,** because the local Prometheus held only about 3 days of data. Estimates for 90 full days: 5,000 to 10,000 for Uptime, and at most about 33,000 for Probe history (3 Services at Prometheus's cap of 11,000 points per series).
   - **Why 1,000,000.** It's about 30 times that worst case, which leaves room for ad hoc queries in the public Prometheus UI. At roughly 16 bytes per sample, that's about 16 MB per query. The default of 50,000,000 could take about 800 MB, on a VM with 1 GiB.
   - **Still to do:** measure again with 90 days of data.
+
+- **24 Dec 2026, step 3: Denmark East instead of UK South, and B2ats v2 instead of B2pts v2** (D1, D2).
+  - **UK South is blocked.** The subscription is Azure for Students (`AzureForStudents_2018-01-01`), with the spending limit on. Its `sys.regionrestriction` policy allows only Denmark East, Belgium Central, Spain Central, Germany West Central and North Central US. To see it, run `az policy assignment list --disable-scope-strict-match`.
+  - **Why Denmark East.** Belgium Central is closer to the UK, but Denmark East is the only allowed European region where the subscription can use small B-series VMs. The other three list them as `NotAvailableForSubscription`.
+  - **Why B2ats v2.** Denmark East has no Arm B-series. B2ats v2 (AMD, 2 vCPU, 1 GiB) is the nearest match, and the free offer names it too ([Free services](https://azure.microsoft.com/en-gb/pricing/free-services)). The first resize step becomes B2als v2 (AMD, 4 GiB, [Basv2 sizes](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/basv2-series)).
+  - **GitLab does accept non-UK IPs.** D1 said it didn't. From a temporary container in Denmark East, the GitLab, LabTS and Scientia pages each returned 200 with the right title, 3 times out of 3.
+  - **Consequence:** Probes now cross from Denmark to London, so their durations include that trip, and a network fault on the way can look like a Service outage.
+  - **Upgrading to pay-as-you-go was put off.** Microsoft's docs don't say whether a student subscription keeps its credit and free services, or whether the region policy goes away. The student offer is nontransferable, so this has to be settled before the handover (D1).
+  - **Still to do:** the price of B2ats v2 in Denmark East after the free year, for [Cost management](Cost-management).
