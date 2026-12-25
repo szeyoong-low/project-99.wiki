@@ -84,7 +84,7 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
     4. logs in to `dhi.io` and runs `docker compose up -d`;
     5. sends Prometheus `SIGHUP`;
     6. runs `scripts/backfill-rules.sh`, so a renamed rule is backfilled in production (ADR-0005);
-    7. logs to the host, and prints a short verdict. Output is cut to the last 4 KB.
+    7. ~~logs to the host, and prints a short verdict~~ (dropped, see Deviations). Output is cut to the last 4 KB.
   - **Then a smoke test from the runner,** against the public HTTPS URL. If it fails, the job goes red and I fix forward. Images are pinned by digest, so reverting the PR is the rollback.
   - **Secrets** (the `dhi.io` token and the Grafana admin password) live in a Key Vault in the bootstrap resource group, with the RBAC model. Only the VM's identity has Key Vault Secrets User ([RBAC guide](https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide)).
     - They're seeded once by hand with `az keyvault secret set`, the cloud version of copying `.env`. It isn't a deploy step, so "no manual steps" still holds.
@@ -176,7 +176,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
       Swap:           2047           0        2047
     ``` 
    - Check that `tofu plan` shows no changes right after `apply`, and that replacing the VM keeps the disk: taint it once, re-apply, and check that the disk's ID is unchanged.
-4. **Tracer bullet: a scripted first deploy, run by hand** (D4, D6, D7).
+4. ~~✅**Tracer bullet: a scripted first deploy, run by hand** (D4, D6, D7).~~
    - `compose.production.yaml`:
      - `ports: !reset []` on Grafana and Prometheus (confirm that Compose's `!reset` does this);
      - the strict bind mounts for `/data/prometheus` and `/data/caddy`;
@@ -185,12 +185,11 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
      - the admin password file at the path the deploy script writes.
    - `.env.production`, committed: no secrets, just the domain and ports, and `COMPOSE_FILE`.
    - `check-config.sh` asserts that `docker compose -f compose.yaml -f compose.production.yaml config` publishes only Caddy's 80 and 443.
-   - `scripts/deploy.sh <sha>`, run on the host. It does D6's steps 1 to 7. It writes `.env` from `.env.production`, writes the password file readable only by Grafana's UID, and fetches the secrets with an IMDS token and `curl`, so the VM needs no Azure CLI. Run Command's inline script clones the repo if it's missing, checks out the SHA, and runs `scripts/deploy.sh`.
+   - ~~`scripts/deploy.sh <sha>`~~ `scripts/deploy-observability-stack.sh` (see Deviations), run on the host. It does D6's steps ~~1 to 7~~ 3 to 6. It writes `.env` from `.env.production`, writes the password file readable only by Grafana's UID, and fetches the secrets with ~~an IMDS token and `curl`, so the VM needs no Azure CLI~~ the Azure CLI (see Deviations). Run Command's inline script waits for cloud-init, clones the repo if it's missing, checks out the SHA, and runs ~~`scripts/deploy.sh`~~ `scripts/deploy-observability-stack.sh`.
    - *Spike* while running it by hand with `az vm run-command create`:
-     - does re-running `create` under the same name run the script again, or does each deploy need a new name (and old ones deleted)?
-     - does a failing script give a nonzero exit code in the instance view?
+     - does re-running `create` under the same name run the script again, or does each deploy need a new name (and old ones deleted)? **No, not if nothing in the command changed.** The name can stay the same if a parameter changes (see Deviations).
+     - does a failing script give a nonzero exit code in the instance view? **Yes.**
    - Run ~~`test/test-public-interface.bats`~~ the public-interface tests in `test/test-grafana.bats` against `https://doc-status.online` with certificate checks on. Then check from outside that ports 22, 3000 and 9090 don't answer.
-   - Start the memory watch (see the reminder above).
 5. **The CD pipeline** (D6).
    - `.github/workflows/deploy.yml` on push to `master`: environment `production`, `concurrency: production` with `cancel-in-progress: false`, and `id-token: write`. It runs `azure/login` with OIDC, then `tofu init`, `plan` and `apply`, then the Run Command with `${{ github.sha }}`. The job fails on a nonzero exit code, then runs the public-interface suite against the live URL, plus the closed-ports check.
    - In the UI: create the `production` environment, limited to `master`, and make `ci.yml` a required check on `master`. Record both in CONTRIBUTING.
@@ -208,7 +207,9 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - If Plan 4's open issue (the dashboard saved with "Last 6 hours") is still open, fix it now.
    - The filtering test: open the URL from the college network, and email it from my Imperial account (D5).
    - README: the public URL. CONTRIBUTING: deploying, the emergency admin path, and the resize trigger. The bootstrap and seeding the vault go on the Handover page (step 8, see Deviations).
-8. **Docs.**
+8. **VM health**
+   - Set up VM memory watch (see the reminder above).
+9. **Docs.**
    - **ADR-0006: Azure, one ~~B2pts v2~~ B2ats v2 VM and a data disk** (D1, D2, D7): why Azure, the costs, my subscription until handover and its deadline, the resize trigger, snapshots, and starting fresh.
    - **Amend ADR-0003:** in production, Prometheus data is a strict bind mount on the data disk.
    - **ADR-0007: Provisioning and deploying** (D3, D6): OpenTofu, state, bootstrap, cloud-init's share, Run Command, secrets, and the rejected options.
@@ -223,10 +224,10 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
 
 ## Deviations
 
-- **21 Dec 2026, step 8: deviations from #13 go here, not in a comment on the ticket** (step 8).
+- **21 Dec 2026, step 9: deviations from #13 go here, not in a comment on the ticket** (step 8).
   - **A domain name after all** (D5). #13 said no domain name was needed. A bare IP shows "Not secure" to every Stakeholder, and nobody can remember it, so `doc-status.online` is bought for one year as a stopgap, with TLS from Caddy. It isn't renewed: the college domain (#19) replaces it before it expires on 21 Dec 2027. See [ADR-0008](ADR-0008-Public-interface-behind-Caddy).
   - ~~**The dashboard export logs in as `admin`** (D4, step 1). Grafana is no longer anonymous Editor, and it keeps no volume, so a service-account token made in the UI wouldn't survive a recreate. The export script reads the same admin password file as Grafana.~~ Superseded on 23 Dec 2026: the export needs no login (see below).
-- **21 Dec 2026, step 8: Production's setup and restore will live on the Handover page, not in CONTRIBUTING** (steps 3, 6 and 7).
+- **21 Dec 2026, step 9: Production's setup and restore will live on the Handover page, not in CONTRIBUTING** (steps 3, 6 and 7).
   - The bootstrap, seeding the vault, the first `apply`, delegating the domain and the restore procedure are done once per subscription, or at the handover. They sit with the rest of the handover, so CSG finds them in one place. CONTRIBUTING keeps the day-to-day work: deploying, the emergency admin path and the resize trigger (step 7).
 
 - **22 Dec 2026, step 0: Azure subscription is under Imperial's tenant**
@@ -292,4 +293,15 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
   - **A script formats and mounts the data disk, not cloud-init's disk modules.** OpenTofu attaches the disk after the VM exists, but those modules run early in the first boot. `cloud-init.yml` writes a script that waits for LUN 0 and formats the disk only if it's blank.
   - **The SSH key is a dummy.** Azure needs an SSH key or a password to create a VM. The config holds only a public key, whose private half was deleted, so no secret is in the state.
   - **The bootstrap also registers the resource providers `infra/` needs.** Version 5 of `azurerm` no longer registers them by default, and the deploy identity can't.
-  - **Chosen here:** Ubuntu 24.04 LTS, a daily snapshot at 03:00 UTC kept for 14 days, and a 2 GiB swap file.
+  - **Chosen here:** Ubuntu ~~24.04~~ 26.04 LTS (corrected on 25 Dec 2026: `vm.tf` has always used 26.04), a daily snapshot at 03:00 UTC kept for 14 days, and a 2 GiB swap file.
+
+- **25 Dec 2026, step 4: separate out VM health monitoring to step 8**
+
+- **25 Dec 2026, step 4: how the deploy differs from the plan** (D3, D6, step 4).
+  - **The VM reads its secrets with the Azure CLI, not `curl`.** `az login --identity` and `az keyvault secret show` replace two hand-written HTTP requests and the JSON parsing. `cloud-init.yml` installs `azure-cli` from [Microsoft's apt repository](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-linux?pivots=apt), and `jq`.
+  - **Consequence:** editing `cloud-init.yml` replaces the VM, but the data disk stays. The CLI takes about 630 MB on the OS disk, and some of the 1 GiB of memory while it runs, so watch memory during deploys.
+  - **Run Command's inline script waits for cloud-init and checks out the commit (D6's steps 1 and 2), not the deploy script.** So the deploy script is always the version in the commit being deployed, and never replaces itself while Bash is reading it. The inline script is `scripts/apply-changes-to-vm.sh`, and the deploy script is `scripts/deploy-observability-stack.sh`, not `scripts/deploy.sh` as planned.
+  - **Each deploy also restarts Caddy, Blackbox and Grafana.** `docker compose up -d` doesn't recreate a container when only the contents of a bind mount change, so an edited Caddyfile would have no effect. This costs a few seconds of downtime per deploy. Prometheus still reloads with `SIGHUP`.
+  - **`scripts/trigger-deployment.sh <sha> [deploy ID]` starts the deploy,** by hand now and from the pipeline in step 5. It has two safeguards. The first is a `DEPLOY_ID` parameter that must be different every time, because Azure skips a Run Command that hasn't changed. It defaults to a timestamp. The pipeline should pass `${{ github.run_id }}-${{ github.run_attempt }}`, because `run_id` alone stays the same when a job is re-run ([contexts](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts)). Without it, retrying a failed deploy of the same commit would do nothing and show the old result. The second is checking the execution state and exit code in the instance view, and failing if the script on the VM failed.
+  - **The SHA reaches the inline script as an environment variable,** `COMMIT_SHA`, not as `$1`. The Azure CLI names every parameter, and named ones become environment variables ([managed Run Command](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command-managed)).
+  - **The deploy script writes no log on the host, and prints no verdict** (D6's step 7). `trigger-deployment.sh` prints the output and errors from the instance view, then says whether the deploy succeeded, and when. The instance view keeps only the last 4 KB of output, so the start of a long deploy's output is lost.
