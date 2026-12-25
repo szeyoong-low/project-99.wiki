@@ -46,7 +46,7 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
      - anonymous Editor, set with `GF_AUTH_ANONYMOUS_ENABLED` and `GF_AUTH_ANONYMOUS_ORG_ROLE` (D5)
      - `./src/grafana/provisioning` mounted read-only at `/etc/grafana/provisioning`
      - no volume, with a comment saying why (D4)
-   - Add `GRAFANA_PORT` to `.env.example`.
+   - Add `GRAFANA_PORT` to `.env.development`.
    - Write `src/grafana/provisioning/datasources/prometheus-datasource.yml` with `uid: prometheus` (D3).
    - The test goes green. Point the URL at a wrong host once, to see it go red.
 3. ✅ ~~**An empty dashboard, provisioned from a file.**~~
@@ -78,7 +78,7 @@ Grafana's files live under `src/grafana/`: `provisioning/` (data sources and the
    - Stop Blackbox for 2 minutes: both panels show grey No data, not red and not a stale green.
    - Commit the export. The round trip stays green.
 6. ✅ ~~**Docs and CI.**~~
-   - `.env.example`: a comment next to `HOST_IP` saying Grafana is open to anyone who can reach the port.
+   - `.env.development`: a comment next to `HOST_IP` saying Grafana is open to anyone who can reach the port.
    - `CONTRIBUTING.md`: the dashboard URL; the *save → export → commit* routine; what wipes unexported saves; and that dashboard files are always the script's output and never hand-formatted.
    - The README's prerequisites and commands.
    - Check that CI runs unchanged. The gcx image comes from Docker Hub, so it needs no new login.
