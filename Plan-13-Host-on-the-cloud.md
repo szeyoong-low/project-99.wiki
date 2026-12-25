@@ -34,7 +34,7 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
   - **Backups:** Azure Disk Backup takes scheduled incremental snapshots of the data disk ([Disk Backup](https://learn.microsoft.com/en-us/azure/backup/disk-backup-overview), [incremental snapshots](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-incremental-snapshots)).
     - They guard against my mistakes (a bad `apply`, a deleted volume, a corrupted TSDB), not against a disk dying: LRS already keeps three replicas.
     - The snapshots go in the long-lived bootstrap resource group, not the stack's, so destroying the stack keeps them.
-    - A snapshot of a running Prometheus is only crash-consistent, so one restore is tested (step 5).
+    - A snapshot of a running Prometheus is only crash-consistent, so one restore is tested (~~step 5~~ [#23](https://github.com/szeyoong-low/project-99/issues/23)).
 - **D3. Provisioning: OpenTofu, with cloud-init for the machine only.** See ADR-0007.
   - **Why OpenTofu:** it's open source, so the handover carries no vendor lock-in. It gives `prevent_destroy` on the data disk and a printed plan before every apply. The `azurerm_*` code itself is not portable to another cloud; only the tool and the skills are.
   - **State:** the `azurerm` backend, a blob in a storage account in the bootstrap resource group. It supports locking ([OpenTofu azurerm backend](https://opentofu.org/docs/language/settings/backends/azurerm/)), and the pipeline reaches it over OIDC (`use_oidc`), with no account keys.
@@ -195,12 +195,12 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - In the UI: create the `production` environment, limited to `master`, and make `ci.yml` a required check on `master`. Record both in CONTRIBUTING.
    - ~~The first change through the pipeline is D5's self-probe: a separate scrape job of `https://doc-status.online` that keeps only `probe_ssl_earliest_cert_expiry` (`metric_relabel_configs`), so no `probe_success` without a `service` label reaches the per-Day rules or the panels.~~ Moved to [#22](https://github.com/szeyoong-low/project-99/issues/22) (see Deviations).
    - Check a failing deploy turns the job red: run the Run Command once by hand with a SHA that doesn't exist.
-6. **The laptop becomes dev-only, and the restore is tested** (D2, D7).
+6. **The laptop becomes dev-only~~, and the restore is tested~~** (D2, D7).
    - `src/blackbox/config.dev.yml` with ~~`User-Agent: project-99-dev`~~ `User-Agent: doc-status-dev`, used by `compose.yaml`. `compose.production.yaml` points Blackbox at `config.yml`. Blackbox can't expand environment variables in its config, so the two files are kept identical apart from that line by a check in `check-config.sh`.
    - Leave the laptop's `prometheus-data` volume as it is.
-   - Restore the latest data-disk snapshot to a new disk, attach it to the VM at LUN 1, and start a throwaway Prometheus on a copy of it. Check that it replays the WAL and serves the same `service_day:probe_success:count` as production for yesterday. Detach and delete it.
+   - ~~Restore the latest data-disk snapshot to a new disk, attach it to the VM at LUN 1, and start a throwaway Prometheus on a copy of it. Check that it replays the WAL and serves the same `service_day:probe_success:count` as production for yesterday. Detach and delete it.~~ Moved to [#23](https://github.com/szeyoong-low/project-99/issues/23) (see Deviations).
    - Find out from the docs whether a disk restore can cross subscriptions, for the handover. If not, write down what to do instead.
-     - Answered in step 8: Disk Backup can restore to another subscription, but not to another tenant ([support matrix](https://learn.microsoft.com/en-us/azure/backup/disk-backup-support-matrix)). The handover only needs this if CSG uses a subscription of their own (D1). CSG should be in the same tenant as me, so that limit shouldn't matter. The procedure will go on the Handover page (step 8). Check its commands while doing this step.
+     - Answered in step 8: Disk Backup can restore to another subscription, but not to another tenant ([support matrix](https://learn.microsoft.com/en-us/azure/backup/disk-backup-support-matrix)). The handover only needs this if CSG uses a subscription of their own (D1). CSG should be in the same tenant as me, so that limit shouldn't matter. The procedure will go on the Handover page (step 8). ~~Check its commands while doing this step.~~ Its commands are checked in [#23](https://github.com/szeyoong-low/project-99/issues/23).
 7. **Polish what Stakeholders see.**
    - The Probes dashboard is Grafana's home, so the bare URL opens it.
    - The dashboard says "Probing from Azure ~~UK South~~ Denmark East since 〈first deploy date〉".
@@ -311,3 +311,6 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
   - **Consequence:** until #21 is done, a green deploy only means that the script on the VM succeeded, not that the site is reachable. Until #22 is done, nothing records a failed certificate renewal.
 
 - **25 Dec 2026, step 5: the workflow has no separate `tofu plan`.** `tofu apply -auto-approve` prints the same plan before it applies, so a VM replacement is still visible in the log (D3). A separate plan would only help if a person or a script checked it before the apply.
+
+- **25 Dec 2026, step 6: the restore rehearsal is now its own issue,** [#23](https://github.com/szeyoong-low/project-99/issues/23) (D2, step 6). It isn't needed for #13's acceptance criteria. D2 still stands.
+  - **Consequence:** until #23 is done, the backups are untested, and the restore procedure on the Handover page is unproven.
