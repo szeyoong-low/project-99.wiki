@@ -207,7 +207,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - If Plan 4's open issue (the dashboard saved with "Last 6 hours") is still open, fix it now.
    - The filtering test: open the URL from the college network, and email it from my Imperial account (D5).
    - ~~README: the public URL. CONTRIBUTING: deploying, the emergency admin path, and the resize trigger.~~ Done. The bootstrap and seeding the vault go on the Handover page ([#24](https://github.com/szeyoong-low/project-99/issues/24), see Deviations).
-8. **VM health**
+8. ~~✅**VM health**~~
    - Set up VM memory watch (see the reminder above).
 9. ~~✅**Docs.**~~
    - **ADR-0006: Azure, one ~~B2pts v2~~ B2ats v2 VM and a data disk** (D1, D2, D7): why Azure, the costs, my subscription until handover and its deadline, the resize trigger, snapshots, and starting fresh.
@@ -217,7 +217,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - ~~A **Handover** wiki page listing what's in my name: the subscription and its deadline, the domain and its expiry date, who pays, the bootstrap, and the restore procedure.~~ Moved to [#24](https://github.com/szeyoong-low/project-99/issues/24) (see Deviations).
    - Glossary entries if needed (for example, *Production*).
    - ~~Comment on #13: the domain deviation, and the export logging in as admin.~~ Recorded under Deviations instead.
-9. **Review, then close out.**
+9. ~~✅**Review, then close out.**~~
    - Run the full suite and the code review.
    - Bump the wiki submodule pointer.
    - Record any deviations here.
