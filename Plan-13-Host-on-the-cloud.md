@@ -96,7 +96,7 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
 - **D7. History: start fresh on the host.** See ADR-0006.
   - The laptop probed from wherever the laptop was, so its history answers a different question from a VM in ~~UK South~~ Denmark East. The laptop's volume stays where it is, unmigrated.
   - The 90-day view fills one Day at a time. Grey reads as No data (ADR-0005). A line on the dashboard says when production probing began.
-  - The laptop becomes dev-only, with its own `User-Agent`, ~~`project-99-dev`~~ `doc-status-dev`, so CSG can tell the two apart.
+  - The laptop becomes dev-only, with its own `User-Agent`, ~~`project-99-dev`~~ `doc-status-dev-<shortcode>` (see Deviations), so CSG can tell the two apart.
 
 ## Steps
 
@@ -195,8 +195,8 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - In the UI: create the `production` environment, limited to `master`, and make `ci.yml` a required check on `master`. Record both in CONTRIBUTING.
    - ~~The first change through the pipeline is D5's self-probe: a separate scrape job of `https://doc-status.online` that keeps only `probe_ssl_earliest_cert_expiry` (`metric_relabel_configs`), so no `probe_success` without a `service` label reaches the per-Day rules or the panels.~~ Moved to [#22](https://github.com/szeyoong-low/project-99/issues/22) (see Deviations).
    - Check a failing deploy turns the job red: run the Run Command once by hand with a SHA that doesn't exist.
-6. **The laptop becomes dev-only~~, and the restore is tested~~** (D2, D7).
-   - `src/blackbox/config.dev.yml` with ~~`User-Agent: project-99-dev`~~ `User-Agent: doc-status-dev`, used by `compose.yaml`. `compose.production.yaml` points Blackbox at `config.yml`. Blackbox can't expand environment variables in its config, so the two files are kept identical apart from that line by a check in `check-config.sh`.
+6. ~~✅**The laptop becomes dev-only, and the restore is tested** (D2, D7).~~
+   - `src/blackbox/config.dev.yml` with ~~`User-Agent: project-99-dev`~~ `User-Agent: doc-status-dev-<shortcode>` (see Deviations), used by `compose.yaml`. `compose.production.yaml` points Blackbox at `config.yml`. Blackbox can't expand environment variables in its config, so the two files are kept identical apart from that line by a check in `check-config.sh`.
    - Leave the laptop's `prometheus-data` volume as it is.
    - ~~Restore the latest data-disk snapshot to a new disk, attach it to the VM at LUN 1, and start a throwaway Prometheus on a copy of it. Check that it replays the WAL and serves the same `service_day:probe_success:count` as production for yesterday. Detach and delete it.~~ Moved to [#23](https://github.com/szeyoong-low/project-99/issues/23) (see Deviations).
    - Find out from the docs whether a disk restore can cross subscriptions, for the handover. If not, write down what to do instead.
@@ -314,3 +314,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
 
 - **25 Dec 2026, step 6: the restore rehearsal is now its own issue,** [#23](https://github.com/szeyoong-low/project-99/issues/23) (D2, step 6). It isn't needed for #13's acceptance criteria. D2 still stands.
   - **Consequence:** until #23 is done, the backups are untested, and the restore procedure on the Handover page is unproven.
+
+- **25 Dec 2026, step 6: the dev `User-Agent` is `doc-status-dev-<shortcode>`, not `doc-status-dev`** (D7, step 6).
+  - **Each contributor fills in their own shortcode** in `src/blackbox/config.dev.yml` (see CONTRIBUTING), so the `User-Agent` shows whose machine a Probe came from, not only that it's a dev one.
+  - **The check in `check-config.sh` accepts any shortcode,** including the unfilled placeholder. It fails if anything else differs between the two files, or if the dev config uses production's `User-Agent`. A second check fails if production doesn't load `config.yml`.
