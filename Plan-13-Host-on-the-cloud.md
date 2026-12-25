@@ -200,21 +200,21 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - Leave the laptop's `prometheus-data` volume as it is.
    - ~~Restore the latest data-disk snapshot to a new disk, attach it to the VM at LUN 1, and start a throwaway Prometheus on a copy of it. Check that it replays the WAL and serves the same `service_day:probe_success:count` as production for yesterday. Detach and delete it.~~ Moved to [#23](https://github.com/szeyoong-low/project-99/issues/23) (see Deviations).
    - Find out from the docs whether a disk restore can cross subscriptions, for the handover. If not, write down what to do instead.
-     - Answered in step 8: Disk Backup can restore to another subscription, but not to another tenant ([support matrix](https://learn.microsoft.com/en-us/azure/backup/disk-backup-support-matrix)). The handover only needs this if CSG uses a subscription of their own (D1). CSG should be in the same tenant as me, so that limit shouldn't matter. The procedure will go on the Handover page (step 8). ~~Check its commands while doing this step.~~ Its commands are checked in [#23](https://github.com/szeyoong-low/project-99/issues/23).
-7. **Polish what Stakeholders see.**
-   - The Probes dashboard is Grafana's home, so the bare URL opens it.
+     - Answered in step 8: Disk Backup can restore to another subscription, but not to another tenant ([support matrix](https://learn.microsoft.com/en-us/azure/backup/disk-backup-support-matrix)). The handover only needs this if CSG uses a subscription of their own (D1). CSG should be in the same tenant as me, so that limit shouldn't matter. The procedure will go on the Handover page ([#24](https://github.com/szeyoong-low/project-99/issues/24)). ~~Check its commands while doing this step.~~ Its commands are checked in [#23](https://github.com/szeyoong-low/project-99/issues/23).
+7. ~~✅**Polish what Stakeholders see.**~~
+   - The Imperial DoC services dashboard is Grafana's home, so the bare URL opens it.
    - The dashboard says "Probing from Azure ~~UK South~~ Denmark East since 〈first deploy date〉".
    - If Plan 4's open issue (the dashboard saved with "Last 6 hours") is still open, fix it now.
    - The filtering test: open the URL from the college network, and email it from my Imperial account (D5).
-   - README: the public URL. CONTRIBUTING: deploying, the emergency admin path, and the resize trigger. The bootstrap and seeding the vault go on the Handover page (step 8, see Deviations).
+   - ~~README: the public URL. CONTRIBUTING: deploying, the emergency admin path, and the resize trigger.~~ Done. The bootstrap and seeding the vault go on the Handover page ([#24](https://github.com/szeyoong-low/project-99/issues/24), see Deviations).
 8. **VM health**
    - Set up VM memory watch (see the reminder above).
-9. **Docs.**
+9. ~~✅**Docs.**~~
    - **ADR-0006: Azure, one ~~B2pts v2~~ B2ats v2 VM and a data disk** (D1, D2, D7): why Azure, the costs, my subscription until handover and its deadline, the resize trigger, snapshots, and starting fresh.
    - **Amend ADR-0003:** in production, Prometheus data is a strict bind mount on the data disk.
    - **ADR-0007: Provisioning and deploying** (D3, D6): OpenTofu, state, bootstrap, cloud-init's share, Run Command, secrets, and the rejected options.
    - **ADR-0008: The public interface** (D4, D5): Caddy as the only door, the paths, the query limits, anonymous Viewer, the stopgap domain and TLS.
-   - A **Handover** wiki page listing what's in my name: the subscription and its deadline, the domain and its expiry date, who pays, the bootstrap, and the restore procedure.
+   - ~~A **Handover** wiki page listing what's in my name: the subscription and its deadline, the domain and its expiry date, who pays, the bootstrap, and the restore procedure.~~ Moved to [#24](https://github.com/szeyoong-low/project-99/issues/24) (see Deviations).
    - Glossary entries if needed (for example, *Production*).
    - ~~Comment on #13: the domain deviation, and the export logging in as admin.~~ Recorded under Deviations instead.
 9. **Review, then close out.**
@@ -318,3 +318,6 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
 - **25 Dec 2026, step 6: the dev `User-Agent` is `doc-status-dev-<shortcode>`, not `doc-status-dev`** (D7, step 6).
   - **Each contributor fills in their own shortcode** in `src/blackbox/config.dev.yml` (see CONTRIBUTING), so the `User-Agent` shows whose machine a Probe came from, not only that it's a dev one.
   - **The check in `check-config.sh` accepts any shortcode,** including the unfilled placeholder. It fails if anything else differs between the two files, or if the dev config uses production's `User-Agent`. A second check fails if production doesn't load `config.yml`.
+
+- **25 Dec 2026, step 7: writing the handover runbook is now its own issue,** [#24](https://github.com/szeyoong-low/project-99/issues/24) (D1, step 9). It's the Handover wiki page, and it isn't needed for #13's acceptance criteria.
+  - **Consequence:** until #24 is done, the steps for setting up a fresh subscription are only in the scripts, their comments and this plan.
