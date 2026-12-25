@@ -6,14 +6,13 @@ Welcome to the project-99 wiki!
 
 | Layer | Choice |
 |---|---|
-| Probing | Blackbox Exporter |
-| Metrics | Prometheus |
+| Metrics | Prometheus, Blackbox Exporter |
 | Dashboards | Grafana |
 | Reverse proxy and TLS | Caddy, Let's Encrypt |
-| Hosting | Azure (Virtual Machines, Managed Disks, DNS, Key Vault, Run Command) |
+| Hosting | Azure, Linux virtual machines (Canonical Ubuntu) |
 | Infrastructure as code | OpenTofu, cloud-init |
 | Containers | Docker Compose |
-| DevOps | Git, GitHub Actions, Lefthook, Bash, jq |
+| DevOps | Git, GitHub Actions, Lefthook, Bash |
 | Testing | Bats |
 | Coding agent | Claude Code (Skills: credit to Matt Pocock) |
 
