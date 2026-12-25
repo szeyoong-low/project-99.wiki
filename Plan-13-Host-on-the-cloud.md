@@ -26,6 +26,7 @@ Ticket: [#13](https://github.com/szeyoong-low/project-99/issues/13). It moves th
     - The kernel, `dockerd`, the Azure agent and the three containers (about 315 MiB on the laptop) all share the 1 GiB.
     - Size isn't a one-way door. A resize restarts the VM, and "The OS and data disks are not affected" ([resize](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/resize-vm)).
     - Running out of memory is made cheap and visible: a `mem_limit` on Grafana, so a spike kills Grafana (which restarts) and not Prometheus; a swap file; and a written trigger: **resize to ~~B2pls v2~~ B2als v2 (4 GiB) at the first OOM kill or unexplained container restart.**
+    - Having a 2GB swap file (as per the [rule of thumb](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/8/html/managing_storage_devices/getting-started-with-swap_managing-storage-devices)) helps take some pressure off.
   - **Disk:** a separate P6 managed data disk. It outlives the VM, and the free allowance's two P6 disks cover one OS disk and one data disk.
     - The disk and its attachment are their own resources, with `prevent_destroy`, so replacing the VM never replaces the disk.
     - Attached at a fixed LUN 0, found by cloud-init at `/dev/disk/azure/scsi1/lun0` ([device names](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/troubleshoot-device-names-problems)), and mounted at `/data` by filesystem label, with `nofail`.
@@ -122,7 +123,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    >
    > TIL: Grafana exposes OpenAPI docs at the `/swagger` endpoint.
 2. ~~✅**Caddy as the front door, and Prometheus's limits, red then green** (D4, D5).~~
-   - ~~✅*Spike first:* check that Caddy issues its own certificate for a `*.localhost` site address. Pick the image: a DHI Caddy if `dhi.io` has one, otherwise the official image, pinned by digest either way.~~ Results, from a throwaway stack with a draft Caddyfile:
+   - *Spike first:* check that Caddy issues its own certificate for a `*.localhost` site address. Pick the image: a DHI Caddy if `dhi.io` has one, otherwise the official image, pinned by digest either way. Results, from a throwaway stack with a draft Caddyfile:
      - **Certificate:** Caddy's local authority issues one for `doc-status.localhost` with no `tls` directive. HTTP redirects to HTTPS with a 308.
      - **Image:** `dhi.io/caddy:2.11` (2.11.9), for amd64 and arm64. It runs as UID 65532, has no shell, reads `/etc/caddy/Caddyfile` and keeps its certificates in `/data`. With no Caddyfile mounted, it runs its default: a static file server on port 80.
      - **Hostname:** `https://caddy` fails the TLS handshake, because Caddy has no certificate for that name. So the service needs the network alias `doc-status.localhost`.
@@ -153,7 +154,7 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - Open the Prometheus UI through Caddy with the browser's network tab open, and check that nothing returns 403.
    - Dev keeps Grafana and Prometheus on their `HOST_IP` ports for convenience. Production removes them (step 3).
    - `scripts/check-config.sh` adds `caddy validate` on the Caddyfile.
-3. **Provision the host as code** (D1, D2, D3, D5).
+3. ~~✅**Provision the host as code** (D1, D2, D3, D5).~~
 > Note: I am the Owner of my Subscription.
 
    - `scripts/bootstrap-azure.sh`, idempotent: the bootstrap resource group, the state storage account and container, the Key Vault (RBAC model), the VM's user-assigned identity with Key Vault Secrets User on the vault, and the deploy identity: an app registration (or a user-assigned managed identity, if Imperial's tenant blocks app registrations, see D3) with the federated credential for the `production` environment, roles on both resource groups, Cost Management Contributor on the subscription (for the budget below), and Storage Blob Data Contributor on the state container. Run it once.
@@ -169,6 +170,11 @@ Infrastructure lives in `infra/`. Compose stays at the root: `compose.yaml` is t
    - `check-config.sh` adds `tofu fmt -check` and `tofu validate`, in a pinned OpenTofu container. Neither needs credentials.
    - Delegate the domain at the registrar to Azure DNS's four name servers.
    - On the VM, through Run Command: run `free -m` before any stack runs, and record the base OS's memory. Check that `/data` is mounted by label, and that the two directories have the right owners.
+    ```
+                      total        used        free      shared  buff/cache   available
+      Mem:             836         282          72           3         505         553
+      Swap:           2047           0        2047
+    ``` 
    - Check that `tofu plan` shows no changes right after `apply`, and that replacing the VM keeps the disk: taint it once, re-apply, and check that the disk's ID is unchanged.
 4. **Tracer bullet: a scripted first deploy, run by hand** (D4, D6, D7).
    - `compose.production.yaml`:
